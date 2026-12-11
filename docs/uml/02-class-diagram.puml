@@ -1,0 +1,534 @@
+@startuml 02-class-diagram
+!theme plain
+skinparam dpi 100
+scale max 3400*3400
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam titleFontSize 22
+skinparam titleFontStyle bold
+skinparam packageFontSize 15
+skinparam packageFontStyle bold
+skinparam classFontSize 15
+skinparam classFontStyle bold
+skinparam classAttributeFontSize 12
+skinparam ArrowThickness 1.4
+skinparam ArrowFontSize 11
+skinparam ClassBorderThickness 1.5
+skinparam PackageBorderThickness 1.6
+skinparam nodesep 30
+skinparam ranksep 45
+skinparam PackageBorderColor #475569
+skinparam ClassBorderColor #1E293B
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassHeaderBackgroundColor #E2E8F0
+skinparam EnumBorderColor #0F766E
+skinparam EnumBackgroundColor #F0FDFA
+skinparam ArrowColor #334155
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+skinparam NoteFontSize 12
+
+hide enum methods
+
+title EventCheck — Domain Class Diagram (Individual & Hackathon Team Workflows)
+
+package "Identity, Roles & Clubs" #F5F3FF {
+  class PlatformRole {
+    +id: UUID <<PK>>
+    +code: String <<UQ>>
+    +name: String
+    +description: Text
+  }
+
+  class User {
+    +id: UUID <<PK>>
+    +platform_role_id: UUID <<FK>>
+    +email: String <<UQ>>
+    +password_hash: String
+    +full_name: String
+    +student_id: String?
+    +is_active: Boolean
+    +created_at: DateTime
+    --
+    +verifyPassword(plain: String): Boolean
+    +isUniversityAdmin(): Boolean
+  }
+
+  class Club {
+    +id: UUID <<PK>>
+    +name: String <<UQ>>
+    +slug: String <<UQ>>
+    +description: Text
+    +logo_url: String?
+    +status: ClubStatus
+    +created_by_id: UUID <<FK>>
+    +created_at: DateTime
+    --
+    +activate(): void
+    +suspend(): void
+  }
+
+  class ClubMembership {
+    +id: UUID <<PK>>
+    +club_id: UUID <<FK>>
+    +user_id: UUID <<FK>>
+    +assigned_by_id: UUID? <<FK>>
+    +role: ClubRole
+    +is_active: Boolean
+    +joined_at: DateTime
+    --
+    +isManager(): Boolean
+  }
+}
+
+package "Events & Granular Organizer RBAC" #EFF6FF {
+  class Event {
+    +id: UUID <<PK>>
+    +club_id: UUID <<FK>>
+    +created_by_id: UUID <<FK>>
+    +title: String
+    +description: Text
+    +venue_name: String
+    +is_outdoor: Boolean
+    +latitude: Decimal?
+    +longitude: Decimal?
+    +starts_at: DateTime
+    +ends_at: DateTime
+    +status: EventStatus
+    +registration_type: RegistrationType
+    +capacity_type: CapacityType
+    +capacity: Integer?
+    +reserved_seats: Integer
+    +minimum_team_size: Integer?
+    +maximum_team_size: Integer?
+    +registration_deadline: DateTime?
+    +registration_status: RegistrationStatus
+    +weather_cache_json: JSONB?
+    +weather_cached_at: DateTime?
+    +created_at: DateTime
+    --
+    +publish(): void
+    +cancel(): void
+    +isRegistrationOpen(): Boolean
+    +tryReserveSeats(seats: Integer): Boolean
+    +needsWeatherForecast(): Boolean
+  }
+
+  class EventPerson {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +full_name: String
+    +role: EventPersonRole
+    +title_or_org: String?
+    +bio: Text?
+    +avatar_url: String?
+    +display_order: Integer
+  }
+
+  class EventOrganizer {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +user_id: UUID <<FK>>
+    +assigned_by_id: UUID <<FK>>
+    +assigned_at: DateTime
+    +is_active: Boolean
+    --
+    +hasPermission(code: PermissionCode): Boolean
+  }
+
+  class Permission {
+    +id: UUID <<PK>>
+    +code: PermissionCode <<UQ>>
+    +description: String
+  }
+
+  class OrganizerPermission {
+    +id: UUID <<PK>>
+    +event_organizer_id: UUID <<FK>>
+    +permission_id: UUID <<FK>>
+    +granted_at: DateTime
+  }
+}
+
+package "Hackathon Teams & Approval" #FDF2F8 {
+  class Team {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +name: String
+    +leader_user_id: UUID <<FK>>
+    +created_at: DateTime
+  }
+
+  class TeamMember {
+    +id: UUID <<PK>>
+    +team_id: UUID <<FK>>
+    +user_id: UUID? <<FK>>
+    +full_name: String
+    +email: String
+    +role: TeamMemberRole
+    +invitation_status: InvitationStatus
+    +created_at: DateTime
+    --
+    +linkUser(user: User): void
+  }
+
+  class TeamApplication {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +team_id: UUID <<FK,UQ>>
+    +status: ApplicationStatus
+    +submitted_at: DateTime
+    +reviewed_at: DateTime?
+    +reviewed_by_id: UUID? <<FK>>
+    +rejection_reason: Text?
+    --
+    +accept(manager_id: UUID): void
+    +reject(manager_id: UUID, reason: Text?): void
+  }
+
+  class TeamInvitation {
+    +id: UUID <<PK>>
+    +team_member_id: UUID <<FK>>
+    +token_hash: String <<UQ>>
+    +invited_email: String
+    +expires_at: DateTime
+    +used_at: DateTime?
+    +created_at: DateTime
+    --
+    +isValid(now: DateTime): Boolean
+    +markUsed(ts: DateTime): void
+  }
+}
+
+package "Ticketing & Attendance" #ECFDF5 {
+  class TicketCategory {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +name: String
+    +quota: Integer
+    +reserved_count: Integer
+    +is_active: Boolean
+    --
+    +remainingQuota(): Integer
+    +tryReserveSlot(): Boolean
+    +releaseSlot(): void
+  }
+
+  class Ticket {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +category_id: UUID? <<FK>>
+    +participant_id: UUID? <<FK>>
+    +team_member_id: UUID? <<FK,UQ>>
+    +holder_email: String
+    +qr_token: String <<UQ>>
+    +qr_signature: String
+    +status: TicketStatus
+    +reserved_at: DateTime
+    +checked_in_at: DateTime?
+    +cancelled_at: DateTime?
+    --
+    +markUsed(ts: DateTime): Boolean
+    +linkParticipant(user_id: UUID): void
+    +cancel(): void
+    +expire(): void
+    +verifySignature(secret: String): Boolean
+  }
+
+  class AttendanceLog {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +ticket_id: UUID? <<FK>>
+    +scanned_by_id: UUID <<FK>>
+    +raw_qr_hash: String?
+    +scan_result: ScanResult
+    +rejection_reason: String?
+    +scanned_at: DateTime
+  }
+}
+
+package "Dynamic Versioned Registration Forms" #FFFBEB {
+  class EventForm {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK>>
+    +version_number: Integer
+    +title: String
+    +is_active: Boolean
+    +created_at: DateTime
+    --
+    +createNextVersion(): EventForm
+  }
+
+  class FormField {
+    +id: UUID <<PK>>
+    +form_id: UUID <<FK>>
+    +label: String
+    +field_type: FieldType
+    +is_required: Boolean
+    +validation_rules_json: JSONB?
+    +options_json: JSONB?
+    +display_order: Integer
+    --
+    +validateValue(value: Any): Boolean
+  }
+
+  class FormResponse {
+    +id: UUID <<PK>>
+    +form_id: UUID <<FK>>
+    +participant_id: UUID <<FK>>
+    +ticket_id: UUID? <<FK>>
+    +team_application_id: UUID? <<FK>>
+    +submitted_at: DateTime
+  }
+
+  class FormAnswer {
+    +id: UUID <<PK>>
+    +response_id: UUID <<FK>>
+    +field_id: UUID <<FK>>
+    +answer_value_json: JSONB
+  }
+}
+
+package "Notifications, Outbox & External Sync" #F1F5F9 {
+  class Notification {
+    +id: UUID <<PK>>
+    +user_id: UUID <<FK>>
+    +event_id: UUID? <<FK>>
+    +type: NotificationType
+    +title: String
+    +message: Text
+    +channel_status: NotificationStatus
+    +is_read: Boolean
+    +sent_at: DateTime?
+    +created_at: DateTime
+    --
+    +markAsRead(): void
+  }
+
+  class OutboxEvent {
+    +id: UUID <<PK>>
+    +event_id: UUID? <<FK>>
+    +aggregate_type: String
+    +aggregate_id: UUID
+    +event_type: String
+    +payload_json: JSONB
+    +status: OutboxStatus
+    +retry_count: Integer
+    +created_at: DateTime
+    +processed_at: DateTime?
+    --
+    +markProcessed(): void
+    +scheduleRetry(): void
+  }
+
+  class GoogleSheetIntegration {
+    +id: UUID <<PK>>
+    +event_id: UUID <<FK,UQ>>
+    +spreadsheet_id: String
+    +sheet_name: String
+    +is_enabled: Boolean
+    +last_synced_at: DateTime?
+    +created_at: DateTime
+  }
+
+  class SheetSyncLog {
+    +id: UUID <<PK>>
+    +integration_id: UUID <<FK>>
+    +event_id: UUID <<FK>>
+    +outbox_event_id: UUID? <<FK>>
+    +status: SyncStatus
+    +rows_synced: Integer
+    +error_message: Text?
+    +synced_at: DateTime
+  }
+}
+
+package "Enumerations" #F8FAFC {
+  enum RegistrationType {
+    INDIVIDUAL
+    TEAM
+  }
+  enum CapacityType {
+    LIMITED
+    UNLIMITED
+  }
+  enum RegistrationStatus {
+    OPEN
+    CLOSED
+  }
+  enum TeamMemberRole {
+    LEADER
+    MEMBER
+  }
+  enum InvitationStatus {
+    NOT_SENT
+    PENDING
+    ACCEPTED
+    EXPIRED
+  }
+  enum ApplicationStatus {
+    PENDING
+    ACCEPTED
+    REJECTED
+  }
+  enum ClubStatus {
+    PENDING
+    ACTIVE
+    SUSPENDED
+  }
+  enum ClubRole {
+    MANAGER
+    MEMBER
+  }
+  enum EventStatus {
+    DRAFT
+    PUBLISHED
+    CANCELLED
+    COMPLETED
+  }
+  enum EventPersonRole {
+    SPEAKER
+    MENTOR
+    JURY
+  }
+  enum PermissionCode {
+    SCAN_TICKETS
+    VIEW_PARTICIPANTS
+    VIEW_FORM_RESPONSES
+    VIEW_ATTENDANCE
+    EXPORT_PARTICIPANTS
+  }
+  enum TicketStatus {
+    VALID
+    USED
+    CANCELLED
+    EXPIRED
+  }
+  enum FieldType {
+    TEXT
+    EMAIL
+    NUMBER
+    DROPDOWN
+    MULTIPLE_CHOICE
+    CHECKBOX
+    DATE
+  }
+  enum ScanResult {
+    ACCEPTED
+    INVALID_QR
+    WRONG_EVENT
+    ALREADY_USED
+    TICKET_CANCELLED
+    TICKET_EXPIRED
+    UNAUTHORIZED
+  }
+  enum NotificationType {
+    RESERVATION_CONFIRMED
+    TEAM_APPLIED
+    TEAM_ACCEPTED
+    TEAM_REJECTED
+    TEAM_INVITATION
+    ACCOUNT_LINKED
+    EVENT_UPDATED
+    EVENT_CANCELLED
+    EVENT_REMINDER
+  }
+  enum NotificationStatus {
+    PENDING
+    SENT
+    FAILED
+  }
+  enum OutboxStatus {
+    PENDING
+    PROCESSED
+    FAILED
+  }
+  enum SyncStatus {
+    SUCCESS
+    FAILED
+  }
+}
+
+' Relationships: Identity & Clubs
+PlatformRole "1" -- "0..*" User : assigns >
+User "1" -- "0..*" Club : creates >
+User "1" -- "0..*" ClubMembership : holds >
+User "1" -- "0..*" ClubMembership : assigns manager >
+Club "1" *-- "0..*" ClubMembership : contains >
+Club "1" *-- "0..*" Event : hosts >
+
+' Relationships: Event & Organizers
+User "1" -- "0..*" Event : authors >
+Event "1" *-- "0..*" EventPerson : features >
+Event "1" *-- "0..*" EventOrganizer : assigns >
+User "1" -- "0..*" EventOrganizer : serves as >
+User "1" -- "0..*" EventOrganizer : assigned by >
+EventOrganizer "1" *-- "0..*" OrganizerPermission : granted >
+Permission "1" -- "0..*" OrganizerPermission : defines >
+
+' Relationships: Teams & Applications
+Event "1" *-- "0..*" Team : receives >
+User "1" -- "0..*" Team : leads >
+Team "1" *-- "1..*" TeamMember : includes >
+User "0..1" -- "0..*" TeamMember : linked to >
+TeamMember "1" *-- "0..*" TeamInvitation : invited via >
+Event "1" -- "0..*" TeamApplication : tracks >
+Team "1" -- "1" TeamApplication : submits >
+User "0..1" -- "0..*" TeamApplication : reviewed by >
+
+' Relationships: Ticketing & Attendance
+Event "1" *-- "0..*" TicketCategory : defines >
+Event "1" -- "0..*" Ticket : issues >
+TicketCategory "0..1" -- "0..*" Ticket : classifies >
+User "0..1" -- "0..*" Ticket : owns >
+TeamMember "0..1" -- "0..1" Ticket : issued for >
+Event "1" -- "0..*" AttendanceLog : records >
+Ticket "0..1" -- "0..*" AttendanceLog : audited by >
+User "1" -- "0..*" AttendanceLog : scanned by >
+
+' Relationships: Dynamic Forms
+Event "1" *-- "1..*" EventForm : versions >
+EventForm "1" *-- "0..*" FormField : contains >
+EventForm "1" -- "0..*" FormResponse : receives >
+User "1" -- "0..*" FormResponse : submits >
+Ticket "0..1" -- "0..1" FormResponse : linked to >
+TeamApplication "0..1" -- "0..1" FormResponse : answers >
+FormResponse "1" *-- "0..*" FormAnswer : contains >
+FormField "1" -- "0..*" FormAnswer : answered by >
+
+' Relationships: Notifications, Outbox & Sheets
+User "1" -- "0..*" Notification : receives >
+Event "0..1" -- "0..*" Notification : triggers >
+Event "0..1" -- "0..*" OutboxEvent : emits >
+Event "1" *-- "0..1" GoogleSheetIntegration : configures >
+GoogleSheetIntegration "1" *-- "0..*" SheetSyncLog : logs >
+Event "1" -- "0..*" SheetSyncLog : tracks >
+OutboxEvent "0..1" -- "0..*" SheetSyncLog : dispatches >
+
+' Layout hint for Enumerations
+FormAnswer -[hidden]down-> RegistrationType
+OrganizerPermission -[hidden]down-> PermissionCode
+
+note bottom of Ticket
+  <b>Dual Workflow Support & Uniqueness:</b>
+  - Free tickets only (no payment entity).
+  - INDIVIDUAL: participant_id set immediately on reservation.
+  - TEAM: created on TeamApplication ACCEPTANCE with
+    team_member_id + holder_email; participant_id linked
+    after member verifies TeamInvitation & email.
+  - Partial Unique Indexes on (event_id, participant_id)
+    and (event_id, holder_email) WHERE status IN ('VALID','USED').
+end note
+
+note bottom of TeamApplication
+  <b>Pending & Rejection Rules:</b>
+  PENDING and REJECTED applications consume
+  0 capacity and issue 0 tickets.
+  Acceptance checks Event capacity atomically
+  for ALL N members (no partial team acceptance).
+end note
+
+@enduml

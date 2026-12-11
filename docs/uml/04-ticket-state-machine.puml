@@ -1,0 +1,92 @@
+@startuml 04-ticket-state-machine
+!theme plain
+skinparam dpi 150
+scale max 3200*3200
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam stateFontSize 16
+skinparam stateFontStyle bold
+skinparam stateAttributeFontSize 12
+skinparam ArrowThickness 1.8
+skinparam ArrowFontSize 12
+skinparam StateBorderThickness 1.8
+skinparam StateBorderColor #1E293B
+skinparam StateBackgroundColor #F8FAFC
+skinparam ArrowColor #334155
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+skinparam NoteFontSize 12
+skinparam nodesep 45
+skinparam ranksep 60
+
+title EventCheck — State Machine Diagram: Ticket Lifecycle (Individual & Team)
+
+state "VALID" as VALID <<Core>> #ECFDF5;line:047857 {
+  VALID : entry / generateSignedQR(HMAC-SHA256)
+  VALID : ready for entry check-in
+  VALID : linkMemberAccount() / bind participant_id (stays VALID)
+}
+
+state "USED" as USED <<Core>> #DBEAFE;line:1D4ED8 {
+  USED : entry / set checked_in_at = NOW()
+  USED : entry / insert AttendanceLog(ACCEPTED)
+  USED : consumed — cannot revert to VALID
+}
+
+state "CANCELLED" as CANCELLED <<Optional>> #FEE2E2;line:B91C1C {
+  CANCELLED : entry / set cancelled_at = NOW()
+  CANCELLED : entry / releaseSeatQuota()
+  CANCELLED : terminal — check-in rejected
+}
+
+state "EXPIRED" as EXPIRED <<Optional>> #F1F5F9;line:475569 {
+  EXPIRED : entry / mark expired after event.ends_at
+  EXPIRED : terminal — check-in rejected
+}
+
+[*] --> VALID : <b>INDIVIDUAL:</b> reserveTicket()\n[event == PUBLISHED && registrationOpen\n && (UNLIMITED || atomic1SeatAvailable) && noDuplicate]\n/ createTicket(participant_id)
+
+[*] --> VALID : <b>TEAM:</b> acceptTeamApplication()\n[managerAuthorized && app == PENDING\n && (UNLIMITED || atomicNSeatsAvailable)]\n/ create 1 Ticket per member (no shared QR)
+
+VALID -[#047857]-> USED : <b>scanQR()</b>\n[assigned && SCAN_TICKETS && validHMAC && sameEvent]\n/ atomicUpdate(VALID -> USED), enqueueOutbox()
+
+VALID --> VALID : scanQR() [invalidHMAC || wrongEvent]\n/ rejectScan(), logAttendance(INVALID_QR | WRONG_EVENT)
+
+USED -[#1D4ED8]-> USED : <b>scanQR() [repeat]</b>\n/ reject(409 "Already scanned"),\n  log(ALREADY_USED) (stays USED)
+
+VALID -[#B91C1C,dashed]-> CANCELLED : cancelReservation()\n[byParticipantBeforeStart || byManager]\n/ releaseQuota(), enqueueNotification()
+
+VALID -[#B91C1C,dashed]-> CANCELLED : cancelEvent()\n[byClubManager || byUniversityAdmin]\n/ notifyParticipants()
+
+VALID -[#64748B,dashed]-> EXPIRED : expireTicket()\n[now > event.ends_at && status == VALID]\n/ batchMarkExpired()
+
+CANCELLED --> CANCELLED : scanQR()\n/ reject(409), log(TICKET_CANCELLED)
+
+EXPIRED --> EXPIRED : scanQR()\n/ reject(409), log(TICKET_EXPIRED)
+
+USED --> [*]
+CANCELLED --> [*]
+EXPIRED --> [*]
+
+note top of VALID
+  <b>Core Issuance & Scan Rules:</b>
+  - <b>INDIVIDUAL</b>: issued immediately on reservation (no approval)
+  - <b>TEAM</b>: issued ONLY when application is <b>ACCEPTED</b>
+    (PENDING / REJECTED applications create <b>0 tickets</b>)
+  - 1st valid scan: <b>VALID -> USED</b> (timestamped)
+  - 2nd scan: stays <b>USED</b>, alert <i>"Already scanned at HH:MM"</i>
+end note
+
+note bottom of CANCELLED
+  <b>Optional / Extended Platform Lifecycle (Dashed Arrows):</b>
+  - <b>CANCELLED</b>: participant or manager/admin cancellation
+  - <b>EXPIRED</b>: unredeemed ticket passes <i>event.ends_at</i>
+  - <b>Forbidden transitions</b> (enforced via SQL WHERE status = 'VALID'):
+    USED -> VALID, CANCELLED -> VALID, EXPIRED -> VALID
+end note
+
+@enduml

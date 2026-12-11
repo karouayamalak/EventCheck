@@ -1,0 +1,205 @@
+@startuml 01-use-case
+!theme plain
+left to right direction
+skinparam dpi 135
+scale max 3400*3400
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam packageStyle rectangle
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam actorFontSize 14
+skinparam actorFontStyle bold
+skinparam packageFontSize 14
+skinparam packageFontStyle bold
+skinparam usecaseFontSize 12
+skinparam nodesep 16
+skinparam ranksep 50
+skinparam ArrowThickness 1.4
+skinparam ArrowColor #334155
+skinparam ArrowFontSize 11
+skinparam UsecaseBorderThickness 1.5
+skinparam UsecaseBorderColor #1E293B
+skinparam UsecaseBackgroundColor #FFFFFF
+skinparam PackageBorderThickness 1.6
+skinparam PackageBorderColor #475569
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+skinparam NoteFontSize 12
+
+title EventCheck — Use Case Diagram (Individual & Team Workflows)
+
+' Primary Human Actors
+actor "University\nAdministrator" as Admin #EDE9FE;line:5B21B6
+actor "Club Manager" as Manager #DBEAFE;line:1D4ED8
+actor "Event Organizer" as Organizer #FEF3C7;line:B45309
+actor "Participant" as Participant #D1FAE5;line:047857
+
+' External System Actors (right side)
+actor "Email Provider" as EmailSvc <<system>> #F1F5F9;line:475569
+actor "Open-Meteo\nWeather API" as OpenMeteo <<system>> #F1F5F9;line:475569
+actor "Google Sheets\nAPI" as GSheets <<system>> #F1F5F9;line:475569
+
+rectangle "EventCheck Platform" #F8FAFC {
+
+  package "Platform Administration (Global)" #F5F3FF {
+    usecase "Manage Clubs\n(Create, Update, Activate, Suspend)" as UC_ManageClubs
+    usecase "Assign / Reassign\nClub Managers" as UC_AssignManagers
+    usecase "Manage Users &\nGlobal Roles" as UC_ManageUsers
+    usecase "Access & Manage\nAll Club Events" as UC_AdminEvents
+    usecase "View Global Statistics\n& Analytics" as UC_GlobalStats
+  }
+
+  package "Club & Event Management (Club-Scoped)" #EFF6FF {
+    usecase "Manage Own Club Profile\n& Memberships" as UC_ManageOwnClub
+    usecase "Create, Update & Publish Events\n(INDIVIDUAL/TEAM, LIMITED/UNLIMITED)" as UC_ManageEvents
+    usecase "Configure Speakers,\nMentors & Jury" as UC_EventPersons
+    usecase "Configure Ticket Categories\n& Capacity Limits" as UC_TicketCats
+    usecase "Configure Versioned\nRegistration Form" as UC_ConfigForm
+    usecase "Assign Event Organizers\n& Permissions" as UC_AssignOrg
+    usecase "Review Pending Team\nApplications" as UC_ReviewApps
+    usecase "Accept Team Application\n(Issue N Member Tickets)" as UC_AcceptTeam
+    usecase "Reject Team Application\n(With Reason)" as UC_RejectTeam
+    usecase "View Own Club Statistics" as UC_ClubStats
+    usecase "Configure Optional\nGoogle Sheets Sync" as UC_ConfigSheets
+    usecase "Verify Club Ownership" as UC_VerifyOwnership #DBEAFE
+  }
+
+  package "Event Operations (Per-Event RBAC)" #FFFBEB {
+    usecase "Scan QR Tickets\nat Entry" as UC_ScanQR
+    usecase "View Event Participants" as UC_ViewParticipants
+    usecase "View Registration\nForm Responses" as UC_ViewResponses
+    usecase "View Attendance\nLogs & Metrics" as UC_ViewAttendance
+    usecase "Export Participant List" as UC_ExportParticipants
+    usecase "Verify Event Assignment\n& Granular Permission" as UC_VerifyOrgPerm #FEF3C7
+    usecase "Validate QR Signature &\nRecord Attendance Atomically" as UC_ValidateQR #FEF3C7
+  }
+
+  package "Participant Discovery, Registration & Ticketing" #ECFDF5 {
+    usecase "Browse Published Events" as UC_BrowseEvents
+    usecase "View Event Details &\nWeather Forecast" as UC_ViewEvent
+    usecase "Reserve Free Ticket\n(INDIVIDUAL Conference)" as UC_Reserve
+    usecase "Submit Team Application\n(TEAM Hackathon Leader)" as UC_SubmitTeam
+    usecase "View Own Team Status\n& Member List" as UC_ViewTeamStatus
+    usecase "Accept Team Invitation &\nLink Account (Verified Email)" as UC_AcceptInvite
+    usecase "Complete Event\nRegistration Form" as UC_FillForm #D1FAE5
+    usecase "Reserve Capacity Atomically\n(If LIMITED)" as UC_AtomicReserve #D1FAE5
+    usecase "Generate Unique Signed\nQR Ticket(s)" as UC_GenQR #D1FAE5
+    usecase "View Own QR Tickets\n(My Tickets)" as UC_MyTickets
+    usecase "View Own Notifications" as UC_MyNotifs
+    usecase "Cancel Own Reservation\n(Optional)" as UC_CancelTicket
+  }
+
+  package "External & Async Integrations" #F1F5F9 {
+    usecase "Dispatch Email\nNotifications & Invites" as UC_SendEmail
+    usecase "Fetch 7-Day\nWeather Forecast" as UC_FetchWeather
+    usecase "Sync Event Data\nto Google Sheets" as UC_SyncSheets
+  }
+}
+
+' Admin associations
+Admin --> UC_ManageClubs
+Admin --> UC_AssignManagers
+Admin --> UC_ManageUsers
+Admin --> UC_AdminEvents
+Admin --> UC_GlobalStats
+
+' Club Manager associations
+Manager --> UC_ManageOwnClub
+Manager --> UC_ManageEvents
+Manager --> UC_EventPersons
+Manager --> UC_TicketCats
+Manager --> UC_ConfigForm
+Manager --> UC_AssignOrg
+Manager --> UC_ReviewApps
+Manager --> UC_AcceptTeam
+Manager --> UC_RejectTeam
+Manager --> UC_ClubStats
+Manager --> UC_ConfigSheets
+
+' Ownership checks for Club Manager
+UC_ManageOwnClub ..> UC_VerifyOwnership : <<include>>
+UC_ManageEvents ..> UC_VerifyOwnership : <<include>>
+UC_EventPersons ..> UC_VerifyOwnership : <<include>>
+UC_TicketCats ..> UC_VerifyOwnership : <<include>>
+UC_ConfigForm ..> UC_VerifyOwnership : <<include>>
+UC_AssignOrg ..> UC_VerifyOwnership : <<include>>
+UC_ReviewApps ..> UC_VerifyOwnership : <<include>>
+UC_AcceptTeam ..> UC_VerifyOwnership : <<include>>
+UC_RejectTeam ..> UC_VerifyOwnership : <<include>>
+UC_ClubStats ..> UC_VerifyOwnership : <<include>>
+UC_ConfigSheets ..> UC_VerifyOwnership : <<include>>
+
+' Team acceptance & rejection includes
+UC_AcceptTeam ..> UC_AtomicReserve : <<include>>\n[N members if LIMITED]
+UC_AcceptTeam ..> UC_GenQR : <<include>>\n[1 QR per member]
+UC_AcceptTeam ..> UC_SendEmail : <<include>>
+UC_RejectTeam ..> UC_SendEmail : <<include>>
+
+' Event Organizer associations
+Organizer --> UC_ScanQR
+Organizer --> UC_ViewParticipants
+Organizer --> UC_ViewResponses
+Organizer --> UC_ViewAttendance
+Organizer --> UC_ExportParticipants
+
+' Per-event assignment & permission checks
+UC_ScanQR ..> UC_VerifyOrgPerm : <<include>>
+UC_ViewParticipants ..> UC_VerifyOrgPerm : <<include>>
+UC_ViewResponses ..> UC_VerifyOrgPerm : <<include>>
+UC_ViewAttendance ..> UC_VerifyOrgPerm : <<include>>
+UC_ExportParticipants ..> UC_VerifyOrgPerm : <<include>>
+UC_ScanQR ..> UC_ValidateQR : <<include>>
+
+' Participant associations
+Participant --> UC_BrowseEvents
+Participant --> UC_ViewEvent
+Participant --> UC_Reserve
+Participant --> UC_SubmitTeam
+Participant --> UC_ViewTeamStatus
+Participant --> UC_AcceptInvite
+Participant --> UC_MyTickets
+Participant --> UC_MyNotifs
+Participant --> UC_CancelTicket
+
+' Individual reservation includes
+UC_Reserve ..> UC_FillForm : <<include>>
+UC_Reserve ..> UC_AtomicReserve : <<include>>
+UC_Reserve ..> UC_GenQR : <<include>>
+UC_Reserve ..> UC_SendEmail : <<include>>
+
+' Team submission includes
+UC_SubmitTeam ..> UC_FillForm : <<include>>
+UC_SubmitTeam ..> UC_SendEmail : <<include>>\n[leader + managers]
+
+' Extensions
+UC_FetchWeather ..> UC_ViewEvent : <<extend>>\n[is_outdoor && <= 7 days]
+UC_SendEmail ..> UC_ManageEvents : <<extend>>\n[updated / cancelled / reminder]
+UC_SyncSheets ..> UC_Reserve : <<extend>>\n[sheet sync enabled]
+UC_SyncSheets ..> UC_AcceptTeam : <<extend>>\n[sheet sync enabled]
+UC_SyncSheets ..> UC_ValidateQR : <<extend>>\n[sheet sync enabled]
+
+' External system links
+UC_SendEmail --> EmailSvc
+UC_FetchWeather --> OpenMeteo
+UC_SyncSheets --> GSheets
+
+note bottom of Manager
+  <b>Registration vs Capacity Rules:</b>
+  - INDIVIDUAL: automatic reservation (no approval)
+  - TEAM: PENDING application (0 capacity, 0 QR)
+    until manager Accepts (N seats atomically)
+  - LIMITED vs UNLIMITED is independent of approval
+end note
+
+note bottom of Participant
+  <b>Security & Ticket Rules:</b>
+  - All tickets FREE; max 1 ticket per user per event
+  - Team members get personal QR after account linking
+    via expiring single-use email invitation token
+end note
+
+@enduml

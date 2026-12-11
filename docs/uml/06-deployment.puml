@@ -1,0 +1,115 @@
+@startuml 06-deployment
+!theme plain
+skinparam dpi 150
+scale max 3500*3500
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam nodeFontSize 14
+skinparam nodeFontStyle bold
+skinparam componentFontSize 13
+skinparam cloudFontSize 14
+skinparam cloudFontStyle bold
+skinparam databaseFontSize 14
+skinparam ArrowThickness 1.6
+skinparam ArrowFontSize 12
+skinparam NodeBorderThickness 1.5
+skinparam ComponentBorderThickness 1.5
+skinparam CloudBorderThickness 1.5
+skinparam nodesep 35
+skinparam ranksep 50
+skinparam NodeBorderColor #1E293B
+skinparam NodeBackgroundColor #FFFFFF
+skinparam ComponentBorderColor #0F766E
+skinparam ComponentBackgroundColor #F0FDFA
+skinparam DatabaseBorderColor #1D4ED8
+skinparam DatabaseBackgroundColor #EFF6FF
+skinparam CloudBorderColor #475569
+skinparam CloudBackgroundColor #F8FAFC
+skinparam ArrowColor #334155
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+skinparam NoteFontSize 12
+
+title EventCheck — Deployment & Component Architecture Diagram
+
+node "Client Device\n(Desktop / Mobile Browser)" as Client #F8FAFC {
+  component "React + Vite SPA\n(Tailwind CSS, State Management)" as ReactSPA
+  component "Mobile-First QR Scanner\n(Camera API)" as QRScannerUI
+}
+
+cloud "DevOps & Source Control" as DevOps #F5F3FF {
+  node "GitHub Repository" as GitHub {
+    artifact "Source Code, .env.example,\ndocs/uml/ & Alembic Scripts" as Repo
+  }
+  node "GitHub Actions CI/CD" as GHA {
+    component "CI Pipeline\n(ruff/black, ESLint/Prettier,\npytest, npm run build)" as CIPipeline
+  }
+}
+
+cloud "Frontend Hosting: Vercel\n[Design Choice: PDF Free-Tier]" as Vercel #E0F2FE {
+  artifact "Static Frontend Bundle\n(HTML / JS / CSS via CDN)" as StaticAssets
+}
+
+cloud "Backend Hosting: Render\n(Free Web Service — Ephemeral FS)\n[Design Choice: PDF Free-Tier]" as Render #ECFDF5 {
+  node "Python 3.12+ / Uvicorn ASGI Runtime" as Runtime {
+    component "FastAPI REST API\n(/api/v1/*, /docs OpenAPI, GET /health)" as FastAPI
+    component "Auth & RBAC Module\n(JWT + Argon2/bcrypt)" as AuthMod
+    component "Ticketing, Teams, Forms & QR Module\n(INDIVIDUAL/TEAM, Capacity Locks,\nInvitations, qrcode + HMAC-SHA256)" as QRMod
+    component "Attendance & Weather Module\n(Open-Meteo Client + Cache)" as WeatherMod
+    component "Data Access Layer\n(SQLAlchemy ORM + Pydantic v2)" as ORM
+    component "Async Outbox Worker\n(7 Email Templates & Sheet Sync)" as Worker
+    artifact "Alembic Migrations\n(Schema & Seeding)" as Alembic
+  }
+}
+
+cloud "Database Hosting: Neon\n[Design Choice: PDF Free-Tier]" as Neon #EFF6FF {
+  database "PostgreSQL 16\n(Source of Truth: 24 Domain Tables,\nIndexes & Row-Level Locks)" as PG
+}
+
+cloud "External Services" as External #FFFBEB {
+  node "Open-Meteo Weather API\n(api.open-meteo.com — No Key)\n[Teacher PDF Mandatory]" as OpenMeteo
+  node "Email Provider\n(SMTP / Transactional API)\n[Design Choice]" as EmailAPI
+  node "Google Sheets API\n[Optional Integration]" as SheetsAPI
+}
+
+' Runtime traffic
+Client --> Vercel : HTTPS (Load SPA Bundle)
+ReactSPA --> FastAPI : HTTPS / REST + JSON\n(Bearer JWT, Strict CORS)
+QRScannerUI --> FastAPI : HTTPS / REST\n(POST /check-in)
+
+FastAPI --> AuthMod
+FastAPI --> QRMod
+FastAPI --> WeatherMod
+AuthMod --> ORM
+QRMod --> ORM
+WeatherMod --> ORM
+Worker --> ORM
+
+ORM --> PG : PostgreSQL over TLS (SSL)\n(SQLAlchemy Connection Pool)
+Alembic ..> PG : DDL Migrations over TLS
+
+' External integrations
+WeatherMod --> OpenMeteo : HTTPS / REST (Timeout + DB Cache)\n[Outdoor events <= 7 days]
+Worker --> EmailAPI : HTTPS / SMTP over TLS\n(Confirmations, Updates, Reminders)
+Worker --> SheetsAPI : HTTPS / REST (OAuth2 / Service Acct)\n[Optional Sync; PG stays Source of Truth]
+
+' CI/CD flows
+GitHub --> GHA : Push / PR to main
+GHA ..> Vercel : Auto-Deploy on main
+GHA ..> Render : Auto-Deploy on main
+
+note bottom of Render
+  <b>Teacher PDF Constraints Reflected:</b>
+  - Free-tier hosting mandatory (Vercel/Cloudflare/Firebase,
+    Render, Neon/Supabase). Choosing Vercel + Render + Neon
+    is a design selection among those approved options.
+  - GET /health mitigates Render 15-min cold start (~30s).
+  - No local media uploads on Render ephemeral filesystem.
+  - No secrets hardcoded (.env / platform env vars).
+end note
+
+@enduml

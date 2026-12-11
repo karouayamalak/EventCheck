@@ -1,0 +1,150 @@
+@startuml 05-reservation-activity
+!theme plain
+skinparam dpi 100
+scale max 3400*3400
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam activityFontSize 12
+skinparam activityDiamondFontSize 11
+skinparam swimlaneTitleFontSize 14
+skinparam swimlaneTitleFontStyle bold
+skinparam ArrowThickness 1.5
+skinparam ArrowFontSize 11
+skinparam ActivityBorderThickness 1.5
+skinparam ActivityBorderColor #1E293B
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #0F766E
+skinparam ActivityDiamondBackgroundColor #F0FDFA
+skinparam SwimlaneBorderThickness 1.5
+skinparam SwimlaneBorderColor #475569
+skinparam SwimlaneTitleBackgroundColor #E2E8F0
+skinparam ArrowColor #334155
+
+title EventCheck — Activity Diagram: Individual Reservation & Hackathon Team Approval
+
+|Participant / Team Leader|
+start
+:Open published event page;
+
+|Backend API (FastAPI)|
+:Verify Event PUBLISHED,\nregistration OPEN & before deadline;
+
+if (Registration open?) then (no)
+  |Participant / Team Leader|
+  :Display "Event closed\nor unavailable"; <<#FEE2E2>>
+  stop
+else (yes)
+  if (Event registration_type?) then (INDIVIDUAL\n[Conference])
+    |Participant / Team Leader|
+    :Click "Reserve Ticket",\nselect category & fill EventForm;
+
+    |Backend API (FastAPI)|
+    :Validate inputs against active\nEventForm & Pydantic schema;
+    while (Form inputs valid?) is (no)
+      |Participant / Team Leader|
+      :Fix 422 validation errors\nand resubmit; <<#FEE2E2>>
+      |Backend API (FastAPI)|
+      :Re-validate EventForm inputs;
+    endwhile (yes)
+
+    |PostgreSQL (Neon)|
+    :BEGIN ATOMIC TRANSACTION;
+    :Check duplicate Ticket for\n(event_id, participant_id);
+    if (Duplicate exists?) then (yes)
+      :ROLLBACK (409:\n1 ticket per user); <<#FEE2E2>>
+      stop
+    else (no)
+      if (capacity_type == LIMITED?) then (yes)
+        :Atomic 1-seat check & reserve\n(reserved_seats + 1 <= capacity);
+        if (Seat available?) then (no)
+          :ROLLBACK (409:\nEvent full); <<#FEE2E2>>
+          stop
+        else (yes)
+        endif
+      else (no [UNLIMITED])
+      endif
+      :Generate unique HMAC QR;\nINSERT Ticket(VALID), FormResponse,\nNotification & OutboxEvent;
+      :COMMIT TRANSACTION; <<#DCFCE7>>
+
+      |Participant / Team Leader|
+      :Display personal QR ticket\nimmediately in "My Tickets"; <<#DCFCE7>>
+
+      |Async Worker / Email|
+      :Send conference confirmation email\n(+ optional Google Sheets sync);
+      stop
+    endif
+
+  else (TEAM\n[Hackathon])
+    |Participant / Team Leader|
+    :Click "Apply as a Team":\nenter team name, leader + member\nnames/emails & EventForm answers;
+
+    |Backend API (FastAPI)|
+    :Validate EventForm, team size (min..max),\nunique emails, leader in team & no dupes;
+    while (Application valid?) is (no)
+      |Participant / Team Leader|
+      :Fix 422 / size / duplicate\nerrors & resubmit; <<#FEE2E2>>
+      |Backend API (FastAPI)|
+      :Re-validate team application;
+    endwhile (yes)
+
+    |PostgreSQL (Neon)|
+    :BEGIN; INSERT Team, TeamMembers,\nTeamApplication(PENDING),\nFormResponse & OutboxEvent; COMMIT;
+    note right
+      PENDING consumes <b>0 capacity</b>
+      and generates <b>0 QR tickets</b>.
+    end note
+
+    |Async Worker / Email|
+    :Email leader ("Awaiting Review")\n& notify Club Managers;
+
+    |Club Manager|
+    :Open pending applications dashboard\n& inspect team, members & answers;
+    if (Manager decision?) then (Reject)
+      |Backend API (FastAPI)|
+      :Verify club ownership & PENDING status;
+      |PostgreSQL (Neon)|
+      :UPDATE TeamApplication -> REJECTED\n(reason, reviewed_by, reviewed_at); <<#FEE2E2>>
+      |Async Worker / Email|
+      :Notify leader of rejection\n(0 tickets, 0 capacity consumed);
+      stop
+    else (Accept)
+      |Backend API (FastAPI)|
+      :Verify club ownership & registration open;
+      |PostgreSQL (Neon)|
+      :BEGIN ATOMIC TRANSACTION\n(lock Event & TeamApplication rows);
+      if (Still PENDING?) then (no)
+        :ROLLBACK (409:\nalready reviewed); <<#FEE2E2>>
+        stop
+      else (yes)
+        if (capacity_type == LIMITED?) then (yes)
+          :Atomic N-seat check & reserve\n(reserved_seats + N <= capacity);
+          if (All N seats fit?) then (no)
+            :ROLLBACK (409 Insufficient capacity;\nleave TeamApplication PENDING); <<#FEE2E2>>
+            stop
+          else (yes)
+          endif
+        else (no [UNLIMITED])
+        endif
+        :UPDATE TeamApplication -> ACCEPTED;\nCreate N individual Tickets(VALID) with\nN unique QR tokens + N expiring\nTeamInvitations + OutboxEvent;
+        :COMMIT TRANSACTION; <<#DCFCE7>>
+
+        |Async Worker / Email|
+        :Email all N members with\nsecure single-use invitation links;
+
+        |Participant / Team Leader|
+        :Member signs in or registers with\ninvited email & verifies token;
+        |PostgreSQL (Neon)|
+        :Verify token hash, expiry, email match;\nLink User to TeamMember & Ticket;\nMark TeamInvitation used;
+        |Participant / Team Leader|
+        :Personal QR ticket visible\nin member's "My Tickets"; <<#DCFCE7>>
+        stop
+      endif
+    endif
+  endif
+endif
+
+@enduml

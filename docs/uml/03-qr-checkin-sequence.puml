@@ -1,0 +1,166 @@
+@startuml 03-qr-checkin-sequence
+!theme plain
+autonumber
+skinparam dpi 110
+scale max 3400*3400
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam maxMessageSize 220
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam sequenceParticipantFontSize 14
+skinparam sequenceParticipantFontStyle bold
+skinparam sequenceArrowFontSize 13
+skinparam sequenceArrowThickness 1.5
+skinparam sequenceGroupFontSize 13
+skinparam sequenceGroupFontStyle bold
+skinparam sequenceLifeLineBorderColor #64748B
+skinparam ParticipantBorderThickness 1.5
+skinparam ParticipantBorderColor #1E293B
+skinparam ParticipantBackgroundColor #F8FAFC
+skinparam ActorBorderColor #1E293B
+skinparam ActorBackgroundColor #FEF3C7
+skinparam DatabaseBorderColor #1D4ED8
+skinparam DatabaseBackgroundColor #EFF6FF
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+skinparam NoteFontSize 12
+
+title EventCheck — Sequence Diagram: QR Ticket Check-In
+
+actor "Event\nOrganizer" as Org
+boundary "QR Scanner\nInterface" as Scanner
+control "Backend API\n(FastAPI)" as API
+participant "Auth &\nAuthz Service" as Auth
+participant "QR Validation\n(HMAC-SHA256)" as QR
+participant "Attendance\nService" as Att
+database "PostgreSQL\n(Neon)" as DB
+participant "Async Worker\n(Outbox)" as Worker
+
+Org -> Scanner : Scan participant QR code
+activate Scanner
+Scanner -> API : POST /api/v1/events/{event_id}/check-in\n(Bearer <JWT>, {qr_token})
+activate API
+
+API -> Auth : authenticateAndAuthorize(jwt, event_id, "SCAN_TICKETS")
+activate Auth
+Auth -> Auth : Verify JWT signature & expiration
+
+alt #FEF2F2 Invalid or expired JWT
+  Auth --> API : 401 Unauthorized
+  API --> Scanner : 401 Unauthorized
+  Scanner --> Org : Prompt re-authentication
+
+else #F8FAFC Valid JWT
+  Auth -> DB : Query EventOrganizer & OrganizerPermission\n(event_id, user_id, is_active = true)
+  activate DB
+  DB --> Auth : assignment + permissions
+  deactivate DB
+
+  alt #FEF2F2 Organizer not assigned to event
+    Auth --> API : 403 Forbidden ("Not assigned to event")
+    API --> Scanner : 403 Forbidden
+    Scanner --> Org : Red Alert: Access denied for event
+
+  else #FEF2F2 Missing SCAN_TICKETS permission
+    Auth --> API : 403 Forbidden ("Missing SCAN_TICKETS")
+    API --> Scanner : 403 Forbidden
+    Scanner --> Org : Red Alert: Missing SCAN_TICKETS permission
+
+  else #F8FAFC Assigned & Authorized
+    Auth --> API : Authorized(organizer_id)
+    deactivate Auth
+
+    API -> Att : processCheckIn(event_id, organizer_id, qr_token)
+    activate Att
+
+    Att -> QR : verifyAndDecode(qr_token)
+    activate QR
+    QR -> QR : Verify HMAC-SHA256 & parse\n{ticket_id, event_id, nonce}
+    QR --> Att : validationResult
+    deactivate QR
+
+    alt #FEF2F2 Invalid or tampered QR signature
+      Att -> DB : BEGIN; INSERT AttendanceLog\n(ticket_id=NULL, result=INVALID_QR); COMMIT
+      activate DB
+      DB --> Att : Logged
+      deactivate DB
+      Att --> API : InvalidQRError (400)
+      API --> Scanner : 400 Bad Request ("Invalid QR code")
+      Scanner --> Org : Red Alert: Invalid QR Code
+
+    else #FEF2F2 QR belongs to another event
+      Att -> DB : BEGIN; INSERT AttendanceLog\n(ticket_id, result=WRONG_EVENT); COMMIT
+      activate DB
+      DB --> Att : Logged
+      deactivate DB
+      Att --> API : WrongEventError (400)
+      API --> Scanner : 400 Bad Request ("Wrong event")
+      Scanner --> Org : Red Alert: Wrong Event Ticket
+
+    else #F8FAFC Valid signature & matching event
+      Att -> DB : BEGIN TRANSACTION
+      activate DB
+      Att -> DB : Atomic Update:\nUPDATE tickets SET status='USED', checked_in_at=NOW()\nWHERE id=:tid AND event_id=:eid AND status='VALID'\nRETURNING id, status, checked_in_at
+
+      alt #FEF2F2 0 rows updated — Ticket already USED
+        DB --> Att : 0 rows
+        Att -> DB : SELECT status, checked_in_at FROM tickets WHERE id=:tid
+        DB --> Att : status = USED, checked_in_at = HH:MM
+        Att -> DB : INSERT AttendanceLog(result=ALREADY_USED); COMMIT
+        DB --> Att : Commit OK
+        Att --> API : AlreadyUsedError (409, checked_in_at)
+        API --> Scanner : 409 Conflict ("Already scanned at HH:MM")
+        Scanner --> Org : Red Alert: "Already scanned at HH:MM"
+
+      else #FEF2F2 0 rows updated — CANCELLED or EXPIRED
+        DB --> Att : 0 rows (CANCELLED | EXPIRED)
+        Att -> DB : INSERT AttendanceLog(result=TICKET_CANCELLED | TICKET_EXPIRED); COMMIT
+        DB --> Att : Commit OK
+        Att --> API : TicketInactiveError (409, status)
+        API --> Scanner : 409 Conflict ("Ticket cancelled or expired")
+        Scanner --> Org : Red Alert: Ticket Cancelled or Expired
+
+      else #F0FDF4 1 row updated — Atomic VALID -> USED succeeded
+        DB --> Att : Updated Ticket (USED, checked_in_at)
+        Att -> DB : INSERT AttendanceLog(result=ACCEPTED, scanned_at=NOW())
+        Att -> DB : INSERT OutboxEvent(event_type='CHECKIN_RECORDED')
+        Att -> DB : COMMIT
+        DB --> Att : Transaction Committed
+        deactivate DB
+
+        note over Att, DB
+          <b>Atomicity & Scope Guarantee:</b>
+          - 200 OK is returned ONLY AFTER DB COMMIT succeeds.
+          - Works uniformly for INDIVIDUAL conference tickets and
+            ACCEPTED TEAM member personal tickets (1 QR per member).
+        end note
+
+        Att --> API : CheckInSuccess(ticket_id, participant, checked_in_at)
+        deactivate Att
+        API --> Scanner : 200 OK {status: "USED", checked_in_at}
+        deactivate API
+        Scanner --> Org : Green Confirmation: Entry Granted
+        deactivate Scanner
+
+        opt #EFF6FF Optional Async Google Sheets Sync (if enabled)
+          Worker -> DB : Poll PENDING OutboxEvent (CHECKIN_RECORDED)
+          activate Worker
+          activate DB
+          DB --> Worker : OutboxEvent + GoogleSheetIntegration
+          deactivate DB
+          Worker -> Worker : Sync attendance row to Google Sheets API
+          Worker -> DB : INSERT SheetSyncLog & mark OutboxEvent PROCESSED
+          activate DB
+          DB --> Worker : Updated
+          deactivate DB
+          deactivate Worker
+        end
+      end
+    end
+  end
+end
+
+@enduml

@@ -1,0 +1,507 @@
+from __future__ import annotations
+
+import hashlib
+import os
+import threading
+import uuid
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from dotenv import load_dotenv
+from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
+from alembic import command
+from app.core.config import ROOT_DIR, settings
+from app.models.enums import (
+    ApplicationStatus,
+    CapacityType,
+    ClubRole,
+    ClubStatus,
+    EventStatus,
+    FieldType,
+    InvitationStatus,
+    RegistrationStatus,
+    RegistrationType,
+    TeamMemberRole,
+    TicketStatus,
+)
+from app.models.events import Event
+from app.models.forms import EventForm, FormField, FormResponse
+from app.models.identity import Club, ClubMembership, PlatformRole, User
+from app.models.teams import Team, TeamApplication, TeamMember
+from app.models.ticketing import Ticket, TicketCategory
+
+load_dotenv(ROOT_DIR / ".env")
+
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "").strip()
+
+pytestmark = pytest.mark.skipif(
+    not TEST_DATABASE_URL,
+    reason="TEST_DATABASE_URL is not configured; skipping PostgreSQL integration tests.",
+)
+
+
+def _hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _normalize_pg_host(host: str | None) -> str:
+    """Normalize hostname, stripping Neon's '-pooler' suffix so pooled/direct match."""
+    normalized = (host or "").lower()
+    if ".neon.tech" in normalized and "-pooler." in normalized:
+        normalized = normalized.replace("-pooler.", ".", 1)
+    return normalized
+
+
+def _assert_isolated_test_db(test_url_str: str, dev_url_str: str, test_engine: Engine) -> None:
+    """Verify TEST_DATABASE_URL is a distinct PostgreSQL DB from DATABASE_URL."""
+    test_url = make_url(test_url_str)
+    dev_url = make_url(dev_url_str)
+
+    test_target = (_normalize_pg_host(test_url.host), test_url.port or 5432, test_url.database)
+    dev_target = (_normalize_pg_host(dev_url.host), dev_url.port or 5432, dev_url.database)
+    assert test_target != dev_target, (
+        "Refusing to run destructive tests: TEST_DATABASE_URL targets the same "
+        "host, port, and database as DATABASE_URL."
+    )
+
+    with test_engine.connect() as conn:
+        pg_version = conn.execute(text("SELECT version()")).scalar_one()
+        assert "PostgreSQL" in pg_version
+        test_identity = conn.execute(
+            text("SELECT current_database(), inet_server_addr()::text, inet_server_port()")
+        ).one()
+
+    if dev_url.drivername.startswith("postgresql") and test_identity[1] != "127.0.0.1/32":
+        dev_engine = create_engine(dev_url_str, pool_pre_ping=True)
+        try:
+            with dev_engine.connect() as dev_conn:
+                dev_identity = dev_conn.execute(
+                    text("SELECT current_database(), inet_server_addr()::text, inet_server_port()")
+                ).one()
+            assert tuple(test_identity) != tuple(dev_identity), (
+                "Refusing to run destructive tests: TEST_DATABASE_URL resolved to the same "
+                "PostgreSQL server and database as DATABASE_URL."
+            )
+        finally:
+            dev_engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def pg_engine() -> Generator[Engine, None, None]:
+    """Create an isolated PostgreSQL engine from TEST_DATABASE_URL and run migrations."""
+    assert TEST_DATABASE_URL, "TEST_DATABASE_URL must be set."
+    assert (
+        settings.database_url != TEST_DATABASE_URL
+    ), "Refusing to run destructive PostgreSQL tests against DATABASE_URL."
+    assert TEST_DATABASE_URL.startswith(
+        "postgresql"
+    ), "TEST_DATABASE_URL must be a PostgreSQL connection string."
+
+    engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+    try:
+        _assert_isolated_test_db(TEST_DATABASE_URL, settings.database_url, engine)
+    except Exception:
+        engine.dispose()
+        raise
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+
+    original_url = settings.database_url
+    settings.database_url = TEST_DATABASE_URL
+    try:
+        command.downgrade(alembic_cfg, "base")
+        command.upgrade(alembic_cfg, "head")
+        yield engine
+        command.downgrade(alembic_cfg, "base")
+    finally:
+        settings.database_url = original_url
+        engine.dispose()
+
+
+@pytest.fixture()
+def pg_session(pg_engine: Engine) -> Generator[Session, None, None]:
+    """Provide a PostgreSQL session and clean up tables between tests."""
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    session = session_factory()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+        with pg_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "TRUNCATE TABLE form_answers, form_responses, form_fields, event_forms, "
+                    "attendance_logs, tickets, team_invitations, team_applications, "
+                    "team_members, teams, ticket_categories, organizer_permissions, "
+                    "event_organizers, permissions, event_persons, notifications, "
+                    "outbox_events, events, club_memberships, clubs, users, platform_roles "
+                    "RESTART IDENTITY CASCADE"
+                )
+            )
+
+
+def _seed_pg_event(
+    db: Session,
+    *,
+    registration_type: RegistrationType = RegistrationType.INDIVIDUAL,
+    capacity_type: CapacityType = CapacityType.LIMITED,
+    capacity: int | None = 10,
+    quota: int | None = 10,
+) -> tuple[User, Club, Event, TicketCategory]:
+    role = PlatformRole(code=f"USER_{uuid.uuid4().hex[:6]}", name="User")
+    db.add(role)
+    db.flush()
+
+    user = User(
+        platform_role_id=role.id,
+        email=f"user_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="hashed",
+        full_name="PG Tester",
+    )
+    db.add(user)
+    db.flush()
+
+    club = Club(
+        name=f"Club {uuid.uuid4().hex[:6]}",
+        slug=f"club-{uuid.uuid4().hex[:6]}",
+        description="Club",
+        status=ClubStatus.ACTIVE,
+        created_by_id=user.id,
+    )
+    db.add(club)
+    db.flush()
+    db.add(ClubMembership(club_id=club.id, user_id=user.id, role=ClubRole.MANAGER))
+
+    now = datetime.now(UTC)
+    ev = Event(
+        club_id=club.id,
+        created_by_id=user.id,
+        title="PG Test Event",
+        description="Integration",
+        venue_name="Hall A",
+        starts_at=now + timedelta(days=3),
+        ends_at=now + timedelta(days=3, hours=3),
+        status=EventStatus.PUBLISHED,
+        registration_type=registration_type,
+        capacity_type=capacity_type,
+        capacity=capacity if capacity_type == CapacityType.LIMITED else None,
+        reserved_seats=0,
+        minimum_team_size=2 if registration_type == RegistrationType.TEAM else None,
+        maximum_team_size=4 if registration_type == RegistrationType.TEAM else None,
+        registration_status=RegistrationStatus.OPEN,
+    )
+    db.add(ev)
+    db.flush()
+
+    cat = TicketCategory(event_id=ev.id, name="Standard", quota=quota, reserved_count=0)
+    db.add(cat)
+    db.commit()
+    return user, club, ev, cat
+
+
+def test_pg_schema_and_native_enums(pg_engine: Engine) -> None:
+    """Verify all 22 tables and native PostgreSQL enum types exist at Alembic head."""
+    tables = set(inspect(pg_engine).get_table_names())
+    assert {
+        "platform_roles",
+        "users",
+        "clubs",
+        "club_memberships",
+        "events",
+        "event_persons",
+        "event_organizers",
+        "permissions",
+        "organizer_permissions",
+        "ticket_categories",
+        "tickets",
+        "attendance_logs",
+        "teams",
+        "team_members",
+        "team_applications",
+        "team_invitations",
+        "event_forms",
+        "form_fields",
+        "form_responses",
+        "form_answers",
+        "notifications",
+        "outbox_events",
+        "alembic_version",
+    } <= tables
+
+    with pg_engine.connect() as conn:
+        enum_names = set(
+            conn.execute(
+                text(
+                    "SELECT t.typname FROM pg_type t "
+                    "JOIN pg_namespace n ON n.oid = t.typnamespace "
+                    "WHERE t.typtype = 'e' AND n.nspname = 'public'"
+                )
+            ).scalars()
+        )
+    assert {"ticket_status", "scan_result", "application_status", "registration_type"} <= enum_names
+
+
+def test_pg_constraints_partial_indexes_emails_and_composite_fks(pg_session: Session) -> None:
+    """Verify partial unique indexes, case-insensitive emails, nullable quotas, XOR, and FKs."""
+    user, club, ev1, cat1 = _seed_pg_event(pg_session, quota=None)
+    assert cat1.quota is None
+
+    # Case-insensitive email uniqueness on users
+    pg_session.add(
+        User(
+            platform_role_id=user.platform_role_id,
+            email=user.email.upper(),
+            password_hash="pw",
+            full_name="Dup",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        pg_session.commit()
+    pg_session.rollback()
+
+    # Partial unique index on active tickets (case-insensitive holder_email)
+    t1 = Ticket(
+        event_id=ev1.id,
+        category_id=cat1.id,
+        participant_id=user.id,
+        holder_email=user.email,
+        qr_token_hash=_hash_token("pg-1"),
+        status=TicketStatus.VALID,
+    )
+    pg_session.add(t1)
+    pg_session.commit()
+
+    pg_session.add(
+        Ticket(
+            event_id=ev1.id,
+            category_id=cat1.id,
+            participant_id=None,
+            holder_email=user.email.upper(),
+            qr_token_hash=_hash_token("pg-2"),
+            status=TicketStatus.VALID,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        pg_session.commit()
+    pg_session.rollback()
+
+    # FormResponse XOR constraint
+    form1 = EventForm(event_id=ev1.id, version_number=1, title="V1", is_active=True)
+    pg_session.add(form1)
+    pg_session.flush()
+    pg_session.add(FormField(form_id=form1.id, label="Name", field_type=FieldType.TEXT))
+    pg_session.commit()
+
+    pg_session.add(
+        FormResponse(
+            event_id=ev1.id,
+            form_id=form1.id,
+            participant_id=user.id,
+            ticket_id=None,
+            team_application_id=None,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        pg_session.commit()
+    pg_session.rollback()
+
+
+def test_pg_concurrent_last_seat_reservation(pg_engine: Engine, pg_session: Session) -> None:
+    """Two concurrent transactions competing for the final seat allow exactly 1 reservation."""
+    user1, _club, ev, cat = _seed_pg_event(pg_session, capacity=1, quota=1)
+    user2 = User(
+        platform_role_id=user1.platform_role_id,
+        email=f"user2_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Competitor",
+    )
+    pg_session.add(user2)
+    pg_session.commit()
+
+    barrier = threading.Barrier(2)
+
+    def attempt_reserve(uid: uuid.UUID, email: str, tok: str) -> bool:
+        with pg_engine.connect() as conn, conn.begin():
+            barrier.wait(timeout=5)
+            updated = conn.execute(
+                text(
+                    "UPDATE events SET reserved_seats = reserved_seats + 1 "
+                    "WHERE id = :eid AND reserved_seats + 1 <= capacity "
+                    "RETURNING id"
+                ),
+                {"eid": ev.id},
+            ).first()
+            if updated is None:
+                return False
+            conn.execute(
+                text(
+                    "INSERT INTO tickets (id, event_id, category_id, participant_id, "
+                    "holder_email, qr_token_hash, status) "
+                    "VALUES (:id, :eid, :cid, :pid, :email, :qhash, 'VALID')"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "eid": ev.id,
+                    "cid": cat.id,
+                    "pid": uid,
+                    "email": email,
+                    "qhash": _hash_token(tok),
+                },
+            )
+            return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt_reserve, user1.id, user1.email, "race-1")
+        f2 = pool.submit(attempt_reserve, user2.id, user2.email, "race-2")
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+
+def test_pg_concurrent_qr_checkin_single_use(pg_engine: Engine, pg_session: Session) -> None:
+    """Two simultaneous scans of the same VALID ticket transition it to USED exactly once."""
+    user, _club, ev, cat = _seed_pg_event(pg_session, capacity=10, quota=10)
+    ticket_id = uuid.uuid4()
+    pg_session.add(
+        Ticket(
+            id=ticket_id,
+            event_id=ev.id,
+            category_id=cat.id,
+            participant_id=user.id,
+            holder_email=user.email,
+            qr_token_hash=_hash_token("scan-race"),
+            status=TicketStatus.VALID,
+        )
+    )
+    pg_session.commit()
+    ev_id = ev.id
+
+    barrier = threading.Barrier(2)
+
+    def attempt_checkin() -> bool:
+        with pg_engine.connect() as conn, conn.begin():
+            barrier.wait(timeout=5)
+            row = conn.execute(
+                text(
+                    "UPDATE tickets SET status = 'USED', checked_in_at = NOW() "
+                    "WHERE id = :tid AND event_id = :eid AND status = 'VALID' "
+                    "RETURNING id"
+                ),
+                {"tid": ticket_id, "eid": ev_id},
+            ).first()
+            return row is not None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        r1 = pool.submit(attempt_checkin)
+        r2 = pool.submit(attempt_checkin)
+        results = [r1.result(), r2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+
+def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: Session) -> None:
+    """Two managers concurrently accepting 2-member teams with capacity=2 accept only 1 team."""
+    leader, _club, hackathon, std_cat = _seed_pg_event(
+        pg_session,
+        registration_type=RegistrationType.TEAM,
+        capacity=2,
+        quota=2,
+    )
+
+    team_ids: list[uuid.UUID] = []
+    app_ids: list[uuid.UUID] = []
+    for idx in range(2):
+        t = Team(event_id=hackathon.id, name=f"Team {idx}", leader_user_id=leader.id)
+        pg_session.add(t)
+        pg_session.flush()
+        for m_idx in range(2):
+            pg_session.add(
+                TeamMember(
+                    team_id=t.id,
+                    event_id=hackathon.id,
+                    full_name=f"Member {idx}-{m_idx}",
+                    email=f"m_{idx}_{m_idx}@estin.dz",
+                    role=TeamMemberRole.LEADER if m_idx == 0 else TeamMemberRole.MEMBER,
+                    invitation_status=InvitationStatus.PENDING,
+                )
+            )
+        app_row = TeamApplication(
+            event_id=hackathon.id,
+            team_id=t.id,
+            status=ApplicationStatus.PENDING,
+        )
+        pg_session.add(app_row)
+        pg_session.flush()
+        team_ids.append(t.id)
+        app_ids.append(app_row.id)
+    pg_session.commit()
+    hackathon_id = hackathon.id
+    leader_id = leader.id
+    std_cat_id = std_cat.id
+
+    barrier = threading.Barrier(2)
+
+    def attempt_accept(app_id: uuid.UUID, team_id: uuid.UUID) -> bool:
+        with pg_engine.connect() as conn, conn.begin():
+            barrier.wait(timeout=5)
+            ev_row = conn.execute(
+                text("SELECT capacity, reserved_seats FROM events WHERE id = :eid FOR UPDATE"),
+                {"eid": hackathon_id},
+            ).first()
+            assert ev_row is not None
+            cap, reserved = ev_row
+            if reserved + 2 > cap:
+                return False
+            conn.execute(
+                text("UPDATE events SET reserved_seats = reserved_seats + 2 WHERE id = :eid"),
+                {"eid": hackathon_id},
+            )
+            conn.execute(
+                text(
+                    "UPDATE team_applications SET status = 'ACCEPTED', "
+                    "reviewed_at = NOW(), reviewed_by_id = :uid WHERE id = :aid"
+                ),
+                {"uid": leader_id, "aid": app_id},
+            )
+            members = conn.execute(
+                text("SELECT id, email FROM team_members WHERE team_id = :tid"),
+                {"tid": team_id},
+            ).all()
+            for mid, email in members:
+                conn.execute(
+                    text(
+                        "INSERT INTO tickets (id, event_id, category_id, team_member_id, "
+                        "holder_email, qr_token_hash, status) "
+                        "VALUES (:id, :eid, :cid, :mid, :email, :qhash, 'VALID')"
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "eid": hackathon_id,
+                        "cid": std_cat_id,
+                        "mid": mid,
+                        "email": email,
+                        "qhash": _hash_token(f"t-{mid}"),
+                    },
+                )
+            return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt_accept, app_ids[0], team_ids[0])
+        f2 = pool.submit(attempt_accept, app_ids[1], team_ids[1])
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1

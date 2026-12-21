@@ -10,8 +10,8 @@
 
 Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event doors, EventCheck enforces **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
 
-> **Current Repository Phase:** Complete UML Architecture & Database Blueprint (`docs/uml/`).  
-> Download the full printable diagram package here: **[EventCheck-UML-Diagrams.pdf](docs/uml/EventCheck-UML-Diagrams.pdf)**.
+> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations) and Milestone 2 (Authentication, JWT & RBAC Foundation) implemented.  
+> Full UML diagram package: **[EventCheck-UML-Diagrams.pdf](docs/uml/EventCheck-UML-Diagrams.pdf)**.
 
 ---
 
@@ -29,7 +29,8 @@ Instead of relying on fragmented registration forms, manual spreadsheets, and un
    - [4. Ticket Lifecycle State Machine](#4-ticket-lifecycle-state-machine)
    - [5. Registration & Hackathon Approval Activity Diagram](#5-registration--hackathon-approval-activity-diagram)
    - [6. Deployment & Component Architecture Diagram](#6-deployment--component-architecture-diagram)
-7. [Repository Structure](#7-repository-structure)
+7. [Backend Setup, Architecture & Current Status](#7-backend-setup-architecture--current-status)
+8. [Repository Structure](#8-repository-structure)
 
 ---
 
@@ -166,21 +167,108 @@ Illustrates the deployed free-tier topology across client browsers, **Vercel** (
 
 ---
 
-## 7. Repository Structure
+## 7. Backend Setup, Architecture & Current Status
+
+### Current Implementation Status
+
+| Component | Status | Notes |
+|---|---|---|
+| **UML Architecture Package** | Implemented | 6 PlantUML diagrams + exports in `docs/uml/` |
+| **Database Models & Alembic Migrations** | Implemented | 22 SQLAlchemy 2.x models, 17 enums, composite FKs, partial unique indexes (`56edd89cf666`, `1a6f3f140142`) |
+| **Authentication & RBAC Foundation** | Implemented | Argon2 password hashing, JWT auth, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, reusable RBAC dependencies |
+| **Backend CI** | Implemented | `.github/workflows/backend-ci.yml` (Ruff, Black, pytest) |
+| **Clubs, Events, Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming milestones |
+| **Notifications, Outbox Worker, Open-Meteo & Frontend** | Not yet implemented | Planned for upcoming milestones |
+
+### Layered Architecture
+
+The backend follows a strict layered architecture:
+
+```text
+API Routes (app/api/routes/) -> Services (app/services/) -> Repositories (app/repositories/) -> Models (app/models/)
+```
+
+### Environment Variables
+
+Copy `.env.example` to `.env` at the repository root and configure your local values (never commit `.env`):
+
+- **App:** `APP_NAME`, `APP_ENV`, `DEBUG`, `API_V1_PREFIX` (`/api/v1`), `CORS_ORIGINS`
+- **Database:** `DATABASE_URL` (`postgresql+psycopg://...`), optional `TEST_DATABASE_URL` for isolated PostgreSQL integration tests
+- **Security:** `JWT_SECRET_KEY` (must be >= 32 random chars when `APP_ENV=production`), `JWT_ALGORITHM` (`HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (`60`)
+
+### Local Setup & Running the Backend
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+# Apply Alembic migrations to your configured PostgreSQL database
+alembic upgrade head
+
+# Seed initial platform roles (USER, UNIVERSITY_ADMIN) and organizer permissions
+python -m app.db.seed
+
+# Start FastAPI development server
+uvicorn app.main:app --reload
+```
+
+- **Health Check:** `GET /health`
+- **Interactive OpenAPI Docs:** `GET /docs` (and `GET /redoc`)
+
+### Implemented Authentication & Authorization Endpoints
+
+- `POST /api/v1/auth/register` — Public JSON registration (`email`, `password`, `full_name`, optional `student_id`). Normalizes email, hashes password with Argon2, rejects role-assignment fields (`422`), rejects duplicate emails (`409`), and always assigns the `USER` platform role server-side.
+- `POST /api/v1/auth/login` — Public JSON login (`email`, `password`). Verifies Argon2 hash (with dummy-hash timing protection for unknown emails), rejects inactive accounts, and returns `{"access_token": "...", "token_type": "bearer"}` (`401` on failure).
+- `GET /api/v1/auth/me` — Protected endpoint requiring `Authorization: Bearer <token>`. Validates JWT signature, expiration, UUID `sub` claim, and active user status, returning `UserResponse` without `password_hash`.
+
+### Reusable Authorization Rules (`app/core/dependencies.py`)
+
+- `require_university_admin` — Requires `PlatformRole.code == "UNIVERSITY_ADMIN"` (global access).
+- `require_club_manager` — Requires `UNIVERSITY_ADMIN` or an active `ClubMembership` (`role=MANAGER`, `is_active=True`) for the target `club_id`.
+- `require_event_permission(permission_code)` — Requires an active `EventOrganizer` assignment on the target `event_id` with the exact `PermissionCode`: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, or `EXPORT_PARTICIPANTS`.
+- `ensure_resource_owner` — Enforces `current_user.id == owner_user_id` (`403` otherwise).
+
+### Running Quality Checks & Tests
+
+```powershell
+cd backend
+ruff check app tests
+black --check app tests
+pytest -v
+```
+
+> **Note on PostgreSQL Tests:** `tests/test_postgresql_integration.py` runs only when `TEST_DATABASE_URL` is set to an isolated PostgreSQL test database (never `DATABASE_URL`) and skips automatically in environments without `TEST_DATABASE_URL` (such as GitHub Actions).
+
+---
+
+## 8. Repository Structure
 
 ```text
 EventCheck/
-├── README.md                          # Project overview, workflows & embedded UML architecture
-└── docs/
-    └── uml/
-        ├── README.md                  # Detailed UML guide, design decisions & traceability matrix
-        ├── EventCheck-UML-Diagrams.pdf# Combined 6-page printable PDF of all diagrams
-        ├── 01-use-case.{puml,svg,png,pdf}
-        ├── 02-class-diagram.{puml,svg,png,pdf}
-        ├── 03-qr-checkin-sequence.{puml,svg,png,pdf}
-        ├── 04-ticket-state-machine.{puml,svg,png,pdf}
-        ├── 05-reservation-activity.{puml,svg,png,pdf}
-        └── 06-deployment.{puml,svg,png,pdf}
+├── .env.example                       # Documented environment variable placeholders
+├── .gitignore                         # Python, venv, .env, IDE, OS & cache ignores
+├── .github/
+│   └── workflows/
+│       └── backend-ci.yml             # Ruff, Black & pytest CI on main pushes/PRs
+├── README.md                          # Project overview, backend setup & UML architecture
+├── docs/
+│   └── uml/                           # 6 PlantUML diagrams, SVG/PNG/PDF exports & guide
+└── backend/
+    ├── pyproject.toml                 # Python 3.12+ dependencies, Ruff, Black & pytest config
+    ├── alembic.ini                    # Alembic configuration
+    ├── alembic/                       # Migration environment & versioned revisions
+    ├── app/
+    │   ├── main.py                    # FastAPI app factory, CORS & router mounting
+    │   ├── api/                       # API router & versioned route handlers
+    │   ├── core/                      # Settings, Argon2/JWT security & RBAC dependencies
+    │   ├── db/                        # SQLAlchemy Base, session factory & seed script
+    │   ├── models/                    # SQLAlchemy 2.x ORM models & enums
+    │   ├── repositories/              # User & authorization data-access queries
+    │   ├── schemas/                   # Pydantic v2 request/response schemas
+    │   └── services/                  # Auth & authorization business logic
+    └── tests/                         # Unit, API, constraint & PostgreSQL integration tests
 ```
 
 For the full **Requirements-to-UML Traceability Matrix**, source-of-truth breakdown, and instructions for editing or re-rendering PlantUML diagrams, see [`docs/uml/README.md`](docs/uml/README.md).

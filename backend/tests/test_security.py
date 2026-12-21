@@ -24,6 +24,19 @@ def test_argon2_password_hashing_and_verification() -> None:
     assert verify_password("", hashed) is False
 
 
+def test_malformed_or_unsupported_stored_hashes_return_false() -> None:
+    """Verify invalid or unsupported stored password hashes return False safely."""
+    assert verify_password("StrongPassw0rd!", "not-a-valid-hash") is False
+    assert verify_password("StrongPassw0rd!", "$2b$12$unsupportedbcrypthashvalue") is False
+    assert (
+        verify_password(
+            "StrongPassw0rd!",
+            "$argon2id$v=19$m=65536,t=3,p=4$bad$bad",
+        )
+        is False
+    )
+
+
 def test_create_and_decode_access_token() -> None:
     """Verify JWT access tokens encode sub/exp/iat and decode cleanly."""
     token = create_access_token(

@@ -3,6 +3,7 @@ from typing import Any
 
 from jose import JWTError, jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import PwdlibError
 from pwdlib.hashers.argon2 import Argon2Hasher
 
 from app.core.config import settings
@@ -23,7 +24,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plaintext password against a stored Argon2 hash."""
     if not plain_password or not hashed_password:
         return False
-    return password_hasher.verify(plain_password, hashed_password)
+    try:
+        return password_hasher.verify(plain_password, hashed_password)
+    except (PwdlibError, ValueError):
+        return False
 
 
 def create_access_token(

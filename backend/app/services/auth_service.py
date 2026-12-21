@@ -20,6 +20,12 @@ class InvalidCredentialsError(Exception):
     """Raised when login credentials are invalid or the account is inactive."""
 
 
+DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$hU7Zc2zN+WGEL+MhnuG+Mg$"
+    "ElAJCDWmg7NVDJgfFII4p4nIok5NVZXk/FJ89pwiKxg"
+)
+
+
 class AuthService:
     """Business logic for user authentication and registration."""
 
@@ -66,7 +72,10 @@ class AuthService:
         """Verify email and password and ensure the user account is active."""
         normalized_email = normalize_email(str(payload.email))
         user = self.user_repository.get_by_email(db, normalized_email)
-        if user is None or not verify_password(payload.password, user.password_hash):
+        if user is None:
+            verify_password(payload.password, DUMMY_PASSWORD_HASH)
+            raise InvalidCredentialsError("Invalid email or password.")
+        if not verify_password(payload.password, user.password_hash):
             raise InvalidCredentialsError("Invalid email or password.")
         if not user.is_active:
             raise InvalidCredentialsError("Invalid email or password.")

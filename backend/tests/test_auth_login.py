@@ -14,6 +14,7 @@ from app.db.seed import seed_initial_data
 from app.db.session import get_db
 from app.main import app
 from app.models.identity import User
+from app.services import auth_service as auth_service_module
 
 
 @pytest.fixture()
@@ -179,3 +180,28 @@ def test_login_malformed_requests_rejected(
     assert bad_email.status_code == 422
     assert missing_pw.status_code == 422
     assert extra_field.status_code == 422
+
+
+def test_login_unknown_email_runs_dummy_password_verification(
+    login_client: tuple[TestClient, sessionmaker[Session]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unknown-email login must run Argon2 verification against DUMMY_PASSWORD_HASH."""
+    client, _session_factory = login_client
+    observed_hashes: list[str] = []
+    real_verify = auth_service_module.verify_password
+
+    def spy_verify(plain_password: str, hashed_password: str) -> bool:
+        observed_hashes.append(hashed_password)
+        return real_verify(plain_password, hashed_password)
+
+    monkeypatch.setattr(auth_service_module, "verify_password", spy_verify)
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "unknown.user@estin.dz", "password": "SomePassword123!"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."
+    assert observed_hashes == [auth_service_module.DUMMY_PASSWORD_HASH]

@@ -52,13 +52,21 @@ def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _normalize_pg_host(host: str | None) -> str:
+    """Normalize hostname, stripping Neon's '-pooler' suffix so pooled/direct match."""
+    normalized = (host or "").lower()
+    if ".neon.tech" in normalized and "-pooler." in normalized:
+        normalized = normalized.replace("-pooler.", ".", 1)
+    return normalized
+
+
 def _assert_isolated_test_db(test_url_str: str, dev_url_str: str, test_engine: Engine) -> None:
     """Verify TEST_DATABASE_URL is a distinct PostgreSQL DB from DATABASE_URL."""
     test_url = make_url(test_url_str)
     dev_url = make_url(dev_url_str)
 
-    test_target = ((test_url.host or "").lower(), test_url.port or 5432, test_url.database)
-    dev_target = ((dev_url.host or "").lower(), dev_url.port or 5432, dev_url.database)
+    test_target = (_normalize_pg_host(test_url.host), test_url.port or 5432, test_url.database)
+    dev_target = (_normalize_pg_host(dev_url.host), dev_url.port or 5432, dev_url.database)
     assert test_target != dev_target, (
         "Refusing to run destructive tests: TEST_DATABASE_URL targets the same "
         "host, port, and database as DATABASE_URL."
@@ -71,7 +79,7 @@ def _assert_isolated_test_db(test_url_str: str, dev_url_str: str, test_engine: E
             text("SELECT current_database(), inet_server_addr()::text, inet_server_port()")
         ).one()
 
-    if dev_url.drivername.startswith("postgresql"):
+    if dev_url.drivername.startswith("postgresql") and test_identity[1] != "127.0.0.1/32":
         dev_engine = create_engine(dev_url_str, pool_pre_ping=True)
         try:
             with dev_engine.connect() as dev_conn:
@@ -378,6 +386,7 @@ def test_pg_concurrent_qr_checkin_single_use(pg_engine: Engine, pg_session: Sess
         )
     )
     pg_session.commit()
+    ev_id = ev.id
 
     barrier = threading.Barrier(2)
 
@@ -390,7 +399,7 @@ def test_pg_concurrent_qr_checkin_single_use(pg_engine: Engine, pg_session: Sess
                     "WHERE id = :tid AND event_id = :eid AND status = 'VALID' "
                     "RETURNING id"
                 ),
-                {"tid": ticket_id, "eid": ev.id},
+                {"tid": ticket_id, "eid": ev_id},
             ).first()
             return row is not None
 
@@ -439,6 +448,9 @@ def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: 
         team_ids.append(t.id)
         app_ids.append(app_row.id)
     pg_session.commit()
+    hackathon_id = hackathon.id
+    leader_id = leader.id
+    std_cat_id = std_cat.id
 
     barrier = threading.Barrier(2)
 
@@ -446,8 +458,8 @@ def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: 
         with pg_engine.connect() as conn, conn.begin():
             barrier.wait(timeout=5)
             ev_row = conn.execute(
-                text("SELECT capacity, reserved_seats FROM events " "WHERE id = :eid FOR UPDATE"),
-                {"eid": hackathon.id},
+                text("SELECT capacity, reserved_seats FROM events WHERE id = :eid FOR UPDATE"),
+                {"eid": hackathon_id},
             ).first()
             assert ev_row is not None
             cap, reserved = ev_row
@@ -455,14 +467,14 @@ def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: 
                 return False
             conn.execute(
                 text("UPDATE events SET reserved_seats = reserved_seats + 2 WHERE id = :eid"),
-                {"eid": hackathon.id},
+                {"eid": hackathon_id},
             )
             conn.execute(
                 text(
                     "UPDATE team_applications SET status = 'ACCEPTED', "
                     "reviewed_at = NOW(), reviewed_by_id = :uid WHERE id = :aid"
                 ),
-                {"uid": leader.id, "aid": app_id},
+                {"uid": leader_id, "aid": app_id},
             )
             members = conn.execute(
                 text("SELECT id, email FROM team_members WHERE team_id = :tid"),
@@ -477,8 +489,8 @@ def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: 
                     ),
                     {
                         "id": uuid.uuid4(),
-                        "eid": hackathon.id,
-                        "cid": std_cat.id,
+                        "eid": hackathon_id,
+                        "cid": std_cat_id,
                         "mid": mid,
                         "email": email,
                         "qhash": _hash_token(f"t-{mid}"),

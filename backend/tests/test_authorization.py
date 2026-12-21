@@ -32,6 +32,7 @@ from app.models.enums import (
 )
 from app.models.events import Event, EventOrganizer, OrganizerPermission, Permission
 from app.models.identity import Club, ClubMembership, PlatformRole, User
+from app.services.authorization_service import AuthorizationError, AuthorizationService
 
 
 def _build_test_app() -> FastAPI:
@@ -147,6 +148,14 @@ def authz_env(
                 club_id=club_a.id,
                 user_id=manager_a.id,
                 role=ClubRole.MANAGER,
+                is_active=True,
+            )
+        )
+        db.add(
+            ClubMembership(
+                club_id=club_a.id,
+                user_id=organizer_a.id,
+                role=ClubRole.MEMBER,
                 is_active=True,
             )
         )
@@ -276,9 +285,10 @@ def test_university_admin_global_access_and_non_admin_denied(
 def test_club_manager_scoped_to_own_active_club(
     authz_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
 ) -> None:
-    """Club manager can manage own club, is denied on other clubs, and inactive is denied."""
+    """Club manager can manage own club, is denied on other clubs, and inactive/member denied."""
     client, _sf, ids = authz_env
 
+    assert client.get(f"/clubs/{ids['club_a']}/manage").status_code == 401
     assert (
         client.get(
             f"/clubs/{ids['club_a']}/manage",
@@ -290,6 +300,14 @@ def test_club_manager_scoped_to_own_active_club(
         client.get(
             f"/clubs/{ids['club_b']}/manage",
             headers=_auth_header(ids["manager_a"]),
+        ).status_code
+        == 403
+    )
+    # Active regular MEMBER of club_a must not have manager access
+    assert (
+        client.get(
+            f"/clubs/{ids['club_a']}/manage",
+            headers=_auth_header(ids["organizer_a"]),
         ).status_code
         == 403
     )
@@ -308,6 +326,8 @@ def test_event_organizer_assignment_and_granular_permissions(
 ) -> None:
     """Organizers require active assignment on the event AND the specific permission."""
     client, _sf, ids = authz_env
+
+    assert client.post(f"/events/{ids['event_a']}/scan").status_code == 401
 
     # Granted SCAN_TICKETS on event_a
     assert (
@@ -346,9 +366,10 @@ def test_event_organizer_assignment_and_granular_permissions(
 def test_participant_resource_ownership(
     authz_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
 ) -> None:
-    """Participants can access their own resource and are denied another user's resource."""
-    client, _sf, ids = authz_env
+    """Participants can access their own resource and are denied another or unlinked resource."""
+    client, testing_session, ids = authz_env
 
+    assert client.get(f"/resources/{ids['participant']}").status_code == 401
     assert (
         client.get(
             f"/resources/{ids['participant']}",
@@ -363,3 +384,12 @@ def test_participant_resource_ownership(
         ).status_code
         == 403
     )
+
+    db = testing_session()
+    try:
+        user = db.get(User, ids["participant"])
+        assert user is not None
+        with pytest.raises(AuthorizationError):
+            AuthorizationService().ensure_resource_owner(user=user, owner_user_id=None)
+    finally:
+        db.close()

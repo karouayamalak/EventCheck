@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import get_current_user
 from app.db.session import get_db
+from app.models.identity import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.services.auth_service import (
     AuthService,
@@ -62,3 +64,16 @@ def login(
         ) from exc
 
     return auth_service.create_token_for_user(user)
+
+
+@router.get(
+    "/me",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get current authenticated user",
+)
+def read_current_user(
+    current_user: User = Depends(get_current_user),
+) -> UserResponse:
+    """Return the profile of the currently authenticated user."""
+    return UserResponse.model_validate(current_user)

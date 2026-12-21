@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -39,13 +40,14 @@ def test_malformed_or_unsupported_stored_hashes_return_false() -> None:
 
 def test_create_and_decode_access_token() -> None:
     """Verify JWT access tokens encode sub/exp/iat and decode cleanly."""
+    subject_id = str(uuid.uuid4())
     token = create_access_token(
-        subject="user-uuid-123",
+        subject=subject_id,
         extra_claims={"role": "USER"},
     )
     payload = decode_access_token(token)
 
-    assert payload["sub"] == "user-uuid-123"
+    assert payload["sub"] == subject_id
     assert payload["role"] == "USER"
     assert isinstance(payload["exp"], int)
     assert isinstance(payload["iat"], int)
@@ -55,7 +57,7 @@ def test_create_and_decode_access_token() -> None:
 def test_expired_access_token_is_rejected() -> None:
     """Verify expired JWT tokens raise InvalidTokenError."""
     token = create_access_token(
-        subject="user-uuid-123",
+        subject=str(uuid.uuid4()),
         expires_delta=timedelta(seconds=-5),
     )
 
@@ -65,7 +67,7 @@ def test_expired_access_token_is_rejected() -> None:
 
 def test_malformed_or_tampered_access_token_is_rejected() -> None:
     """Verify tampered, empty, or malformed JWT tokens raise InvalidTokenError."""
-    valid_token = create_access_token(subject="user-uuid-123")
+    valid_token = create_access_token(subject=str(uuid.uuid4()))
     tampered_token = f"{valid_token[:-4]}xxxx"
 
     with pytest.raises(InvalidTokenError):
@@ -76,6 +78,14 @@ def test_malformed_or_tampered_access_token_is_rejected() -> None:
 
     with pytest.raises(InvalidTokenError):
         decode_access_token("")
+
+
+def test_non_uuid_subject_is_rejected() -> None:
+    """Verify JWT tokens with a non-UUID sub claim raise InvalidTokenError."""
+    token = create_access_token(subject="not-a-valid-uuid")
+
+    with pytest.raises(InvalidTokenError, match="UUID"):
+        decode_access_token(token)
 
 
 def test_production_settings_reject_insecure_jwt_secret() -> None:

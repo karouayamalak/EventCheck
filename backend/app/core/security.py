@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -67,4 +68,8 @@ def decode_access_token(token: str) -> dict[str, Any]:
     subject = payload.get("sub")
     if not isinstance(subject, str) or not subject.strip():
         raise InvalidTokenError("Token subject claim is missing.")
+    try:
+        uuid.UUID(subject)
+    except ValueError as exc:
+        raise InvalidTokenError("Token subject claim must be a valid UUID.") from exc
     return payload

@@ -13,6 +13,7 @@ import pytest
 from alembic.config import Config
 from dotenv import load_dotenv
 from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -51,6 +52,40 @@ def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _assert_isolated_test_db(test_url_str: str, dev_url_str: str, test_engine: Engine) -> None:
+    """Verify TEST_DATABASE_URL is a distinct PostgreSQL DB from DATABASE_URL."""
+    test_url = make_url(test_url_str)
+    dev_url = make_url(dev_url_str)
+
+    test_target = ((test_url.host or "").lower(), test_url.port or 5432, test_url.database)
+    dev_target = ((dev_url.host or "").lower(), dev_url.port or 5432, dev_url.database)
+    assert test_target != dev_target, (
+        "Refusing to run destructive tests: TEST_DATABASE_URL targets the same "
+        "host, port, and database as DATABASE_URL."
+    )
+
+    with test_engine.connect() as conn:
+        pg_version = conn.execute(text("SELECT version()")).scalar_one()
+        assert "PostgreSQL" in pg_version
+        test_identity = conn.execute(
+            text("SELECT current_database(), inet_server_addr()::text, inet_server_port()")
+        ).one()
+
+    if dev_url.drivername.startswith("postgresql"):
+        dev_engine = create_engine(dev_url_str, pool_pre_ping=True)
+        try:
+            with dev_engine.connect() as dev_conn:
+                dev_identity = dev_conn.execute(
+                    text("SELECT current_database(), inet_server_addr()::text, inet_server_port()")
+                ).one()
+            assert tuple(test_identity) != tuple(dev_identity), (
+                "Refusing to run destructive tests: TEST_DATABASE_URL resolved to the same "
+                "PostgreSQL server and database as DATABASE_URL."
+            )
+        finally:
+            dev_engine.dispose()
+
+
 @pytest.fixture(scope="module")
 def pg_engine() -> Generator[Engine, None, None]:
     """Create an isolated PostgreSQL engine from TEST_DATABASE_URL and run migrations."""
@@ -63,9 +98,11 @@ def pg_engine() -> Generator[Engine, None, None]:
     ), "TEST_DATABASE_URL must be a PostgreSQL connection string."
 
     engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
-    with engine.connect() as conn:
-        pg_version = conn.execute(text("SELECT version()")).scalar_one()
-        assert "PostgreSQL" in pg_version
+    try:
+        _assert_isolated_test_db(TEST_DATABASE_URL, settings.database_url, engine)
+    except Exception:
+        engine.dispose()
+        raise
 
     backend_dir = Path(__file__).resolve().parents[1]
     alembic_cfg = Config(str(backend_dir / "alembic.ini"))

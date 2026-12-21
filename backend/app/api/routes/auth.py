@@ -2,11 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.auth import RegisterRequest, UserResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.services.auth_service import (
     AuthService,
     DefaultRoleNotSeededError,
     EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -38,3 +39,26 @@ def register(
         ) from exc
 
     return UserResponse.model_validate(user)
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Authenticate user and issue JWT access token",
+)
+def login(
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    """Authenticate a user with JSON `{email, password}` and return a Bearer JWT token."""
+    try:
+        user = auth_service.authenticate_user(db, payload)
+    except InvalidCredentialsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    return auth_service.create_token_for_user(user)

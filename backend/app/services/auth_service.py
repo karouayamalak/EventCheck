@@ -1,11 +1,11 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.db.seed import DEFAULT_USER_ROLE_CODE
 from app.models.identity import User
 from app.repositories.user_repository import UserRepository, normalize_email
-from app.schemas.auth import RegisterRequest
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 
 
 class EmailAlreadyRegisteredError(Exception):
@@ -14,6 +14,10 @@ class EmailAlreadyRegisteredError(Exception):
 
 class DefaultRoleNotSeededError(Exception):
     """Raised when the required default platform role has not been seeded."""
+
+
+class InvalidCredentialsError(Exception):
+    """Raised when login credentials are invalid or the account is inactive."""
 
 
 class AuthService:
@@ -57,3 +61,18 @@ class AuthService:
         if loaded_user is None:
             raise RuntimeError("Newly registered user could not be reloaded.")
         return loaded_user
+
+    def authenticate_user(self, db: Session, payload: LoginRequest) -> User:
+        """Verify email and password and ensure the user account is active."""
+        normalized_email = normalize_email(str(payload.email))
+        user = self.user_repository.get_by_email(db, normalized_email)
+        if user is None or not verify_password(payload.password, user.password_hash):
+            raise InvalidCredentialsError("Invalid email or password.")
+        if not user.is_active:
+            raise InvalidCredentialsError("Invalid email or password.")
+        return user
+
+    def create_token_for_user(self, user: User) -> TokenResponse:
+        """Issue a signed Bearer JWT access token for an authenticated user."""
+        access_token = create_access_token(subject=str(user.id))
+        return TokenResponse(access_token=access_token, token_type="bearer")

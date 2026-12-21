@@ -54,3 +54,19 @@ class UserResponse(BaseModel):
     is_active: bool
     platform_role: PlatformRoleSummary
     created_at: datetime
+
+
+class LoginRequest(BaseModel):
+    """JSON login payload using email and password (not OAuth2 form data)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    """Bearer JWT access token response returned after successful authentication."""
+
+    access_token: str
+    token_type: str = "bearer"

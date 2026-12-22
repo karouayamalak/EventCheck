@@ -4,13 +4,16 @@
 [![Combined PDF](https://img.shields.io/badge/PDF-Download%20All%20Diagrams-1D4ED8?style=flat-square)](docs/uml/EventCheck-UML-Diagrams.pdf)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20SQLAlchemy-009688?style=flat-square)](#5-system-architecture--technology-stack)
 [![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=flat-square)](#5-system-architecture--technology-stack)
-[![Database](https://img.shields.io/badge/Database-PostgreSQL%20(Neon)-336791?style=flat-square)](#5-system-architecture--technology-stack)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL%20%2B%20Neon-336791?style=flat-square)](#5-system-architecture--technology-stack)
 
-**EventCheck** is a university event management, free ticketing, hackathon team approval, and cryptographic QR check-in platform built for student clubs and university administration.
+**EventCheck** is a university event management, free ticketing, hackathon team approval, and QR access-control platform designed for student clubs and university administration.
 
-Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event doors, EventCheck enforces **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
+Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event entrances, EventCheck is designed around **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
 
-> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations) and Milestone 2 (Authentication, JWT & RBAC Foundation) implemented.  
+> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations) and Milestone 2 (Authentication, JWT & RBAC Foundation) implemented.
+>
+> The workflows and architecture described in this README represent the intended platform design unless explicitly marked as implemented in the current implementation-status section.
+>
 > Full UML diagram package: **[EventCheck-UML-Diagrams.pdf](docs/uml/EventCheck-UML-Diagrams.pdf)**.
 
 ---
@@ -23,12 +26,6 @@ Instead of relying on fragmented registration forms, manual spreadsheets, and un
 4. [Security, Integrity & Integrations](#4-security-integrity--integrations)
 5. [System Architecture & Technology Stack](#5-system-architecture--technology-stack)
 6. [UML Architecture & Visual Diagrams](#6-uml-architecture--visual-diagrams)
-   - [1. Use Case Diagram](#1-use-case-diagram)
-   - [2. Domain Class Diagram](#2-domain-class-diagram)
-   - [3. QR Ticket Check-In Sequence Diagram](#3-qr-ticket-check-in-sequence-diagram)
-   - [4. Ticket Lifecycle State Machine](#4-ticket-lifecycle-state-machine)
-   - [5. Registration & Hackathon Approval Activity Diagram](#5-registration--hackathon-approval-activity-diagram)
-   - [6. Deployment & Component Architecture Diagram](#6-deployment--component-architecture-diagram)
 7. [Backend Setup, Architecture & Current Status](#7-backend-setup-architecture--current-status)
 8. [Repository Structure](#8-repository-structure)
 
@@ -36,80 +33,106 @@ Instead of relying on fragmented registration forms, manual spreadsheets, and un
 
 ## 1. Project Vision & Scope
 
-University clubs organize high-demand **conferences/workshops** alongside selective **hackathons/competitions**. EventCheck models real-world campus operations while remaining strictly aligned with our software engineering specification:
+University clubs organize high-demand **conferences and workshops** alongside selective **hackathons and competitions**. EventCheck aims to model real-world campus operations while remaining aligned with its software engineering specification.
 
 | Layer | What Is Included |
 |---|---|
-| **Mandatory Core Requirements** | Free ticketing (no payments), atomic zero-overbooking transactions, max **1 ticket per participant per event**, HMAC/JWT signed QR codes, atomic `VALID -> USED` entry scan with duplicate alert (`"Already scanned at HH:MM"`), free **Open-Meteo** 7-day forecast for outdoor events, layered Python API + React/Vite frontend, and 100% free-tier deployment. |
-| **Platform Architecture Extensions** | 4-tier RBAC (`University Administrator`, `Club Manager`, `Event Organizer`, `Participant`), dual `INDIVIDUAL` vs. `TEAM` registration modes, `LIMITED` vs. `UNLIMITED` capacity modes, dynamic versioned registration forms (7 field types), club-reviewed hackathon team applications, expiring single-use member invitations, and transactional `OutboxEvent` email dispatch. |
-| **Optional Extensions** | Ticket `CANCELLED` and `EXPIRED` states, participant self-cancellation, event reminders, and optional **Google Sheets** synchronization (with **PostgreSQL** always remaining the single source of truth). |
+| **Mandatory Core Requirements** | Free ticketing (no payments), atomic capacity management, maximum one ticket per participant per event, cryptographically signed QR tickets, atomic `VALID -> USED` entry validation, duplicate-scan detection, Open-Meteo forecasts for outdoor events, layered Python API, React/Vite frontend, and free-tier deployment. |
+| **Platform Architecture Extensions** | Four-level access-control model (`University Administrator`, `Club Manager`, `Event Organizer`, `Participant`), individual and team registration modes, limited and unlimited capacity modes, dynamic versioned registration forms, club-reviewed hackathon applications, expiring single-use member invitations, and transactional `OutboxEvent` email dispatch. |
+| **Optional Extensions** | Ticket `CANCELLED` and `EXPIRED` states, participant self-cancellation, event reminders, and optional Google Sheets synchronization. PostgreSQL remains the intended single source of truth. |
+
+**Implementation note:** These are project requirements and design goals. Features not listed as implemented in Section 7 are not yet available as completed application functionality.
 
 ---
 
 ## 2. Role-Based Access Control (RBAC)
 
-A single `User` account can hold different responsibilities across contexts without rigid user-class inheritance:
+A single `User` account can hold different responsibilities across contexts without relying on rigid user-class inheritance.
 
 | Role | Scope | Key Capabilities & Enforcement |
 |---|---|---|
-| **University Administrator** | Platform-wide (`PlatformRole`) | Create, update, activate, and suspend clubs; assign/reassign club managers; manage users & global roles; oversee all club events; view platform-wide analytics. |
-| **Club Manager** | Club-scoped (`ClubMembership`) | Manage their own club profile & members; create, configure, and publish events (`INDIVIDUAL`/`TEAM`, `LIMITED`/`UNLIMITED`); configure speakers, mentors, and jury (`EventPerson`); configure ticket categories & versioned forms; assign event organizers & permissions; review, accept, or reject hackathon team applications; view club stats. *Backend enforces club ownership on every operation.* |
-| **Event Organizer** | Per-event (`EventOrganizer` + `OrganizerPermission`) | Granted explicit per-event permissions: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, `EXPORT_PARTICIPANTS`. *Must pass both event assignment AND permission checks.* |
-| **Participant** | Self-scoped | Browse published events & outdoor weather forecasts; reserve free conference tickets; submit hackathon team applications as team leader; accept expiring email invitations to link accounts; view personal QR tickets in **My Tickets** and in-app notifications. |
+| **University Administrator** | Platform-wide (`PlatformRole`) | Intended to create, update, activate, and suspend clubs; assign club managers; manage users and global roles; oversee club events; and view platform-wide analytics. |
+| **Club Manager** | Club-scoped (`ClubMembership`) | Intended to manage their own club profile and members, create and configure events, manage speakers and mentors (`EventPerson`), configure ticket categories and forms, assign organizers, review hackathon applications, and view club statistics. Backend authorization is designed to enforce club ownership. |
+| **Event Organizer** | Per-event (`EventOrganizer` + `OrganizerPermission`) | Receives explicit event-level permissions: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, and `EXPORT_PARTICIPANTS`. Access requires both an active event assignment and the relevant permission. |
+| **Participant** | Self-scoped | Intended to browse published events, reserve tickets, submit hackathon applications, accept invitations, view personal QR tickets, and receive notifications. |
+
+**Current implementation:** The authentication and reusable authorization foundation is implemented. Full club and event management operations are not yet implemented.
 
 ---
 
 ## 3. Core Workflows: Conferences vs. Hackathons
 
-Event managers configure two **independent** axes on every `Event`:
-- **Registration Type:** `INDIVIDUAL` (automatic issuance) vs. `TEAM` (club-reviewed application)
-- **Ticket Availability:** `LIMITED` (strict atomic `capacity`) vs. `UNLIMITED` (no quota cap, still enforces `registration_status` and `registration_deadline`)
+The intended design uses two independent configuration axes for each `Event`:
+
+- **Registration Type:** `INDIVIDUAL` (automatic reservation) or `TEAM` (club-reviewed application).
+- **Ticket Availability:** `LIMITED` (strict capacity enforcement) or `UNLIMITED` (no quota cap, while still respecting registration status and deadlines).
 
 ### Workflow A — Conferences & Workshops (`registration_type = INDIVIDUAL`)
-1. Participant opens a published event and clicks **"Reserve Ticket"**.
-2. Backend loads the active version of the event's dynamic `EventForm`.
-3. Participant submits their answers; backend validates inputs against the active form schema.
-4. Inside an atomic PostgreSQL transaction, the backend verifies the user does not already hold an active ticket for that event and, if `capacity_type = LIMITED`, atomically reserves 1 seat.
-5. Backend issues a `VALID` ticket with a unique **HMAC-SHA256** signed QR token, links the `FormResponse` to that exact form version, queues a confirmation email via `OutboxEvent`, and displays the QR ticket immediately in **My Tickets** (*no manual club approval*).
+
+1. A participant opens a published event and selects **Reserve Ticket**.
+2. The backend loads the active version of the event's dynamic `EventForm`.
+3. The participant submits their answers, which are validated against the active form schema.
+4. Within an atomic PostgreSQL transaction, the backend checks that the participant does not already hold an active ticket for the event. If capacity is limited, it reserves one seat atomically.
+5. The intended system issues a `VALID` ticket with a unique HMAC-SHA256-signed QR token, links the `FormResponse` to the form version used at submission, queues a confirmation email through `OutboxEvent`, and displays the ticket in **My Tickets**.
+
+Individual reservations are designed to require no manual club approval.
 
 ### Workflow B — Hackathons & Competitions (`registration_type = TEAM`)
-1. **Team Submission (`PENDING`):** The team leader clicks **"Apply as a Team"**, enters the team name, identifies themselves as leader, lists all member names and unique emails (validated against `minimum_team_size`..`maximum_team_size`), and completes the event form. The application starts as `PENDING`, consuming **0 capacity** and generating **0 QR tickets**.
-2. **Club Manager Review:** Only managers of the owning club can view the team, member list, and form responses on the review dashboard, and either **Accept** or **Reject** the application.
-3. **Rejection (`REJECTED`):** Records the decision timestamp, reviewing manager, and optional reason; notifies the team leader; consumes **0 capacity** and generates **0 tickets**.
-4. **Atomic Acceptance (`ACCEPTED`):** Inside a row-locked transaction, the backend verifies the application is still `PENDING` and, if `LIMITED`, atomically reserves **all `N` seats** for the team at once (preventing partial acceptance or concurrent overbooking across managers). Upon commit, it creates **`N` individual `Ticket` records** with **`N` distinct signed QR tokens** (never one shared QR code) and generates expiring, single-use `TeamInvitation` tokens (`token_hash`).
-5. **Secure Account Linking:** Each member receives an acceptance email with a secure invitation link (containing no QR tokens or sensitive data). After signing in or registering with the **exact invited email**, the member verifies the token and accesses their personal QR ticket in **My Tickets**.
+
+1. **Team Submission (`PENDING`):** The team leader submits the team name, member details, unique email addresses, and event form responses. The application starts as `PENDING`, consumes zero ticket capacity, and generates no QR tickets.
+2. **Club Manager Review:** Only managers of the owning club should be able to review the team application and its form responses.
+3. **Rejection (`REJECTED`):** The decision timestamp, reviewing manager, and optional reason are recorded. The team leader is notified. No capacity is consumed and no tickets are generated.
+4. **Atomic Acceptance (`ACCEPTED`):** Within a transaction, the backend verifies that the application is still pending. If capacity is limited, it reserves all required team seats together, preventing partial acceptance and concurrent overbooking. After successful acceptance, the intended system creates individual ticket records and distinct signed QR tokens for each member.
+5. **Secure Account Linking:** Each member receives an acceptance email with a secure invitation link. After signing in or registering with the invited email address, the member can link their account and access their personal ticket.
+
+**Important design decision:** Hackathon members receive individual tickets, not one shared team QR code. Pending and rejected applications do not consume ticket capacity.
 
 ---
 
 ## 4. Security, Integrity & Integrations
 
-- **Cryptographic QR Access Control:** Every QR code carries an HMAC-SHA256 signed payload. At entry, the backend verifies JWT authentication, event organizer assignment, `SCAN_TICKETS` permission, QR signature, and event ID match, then executes an atomic `UPDATE tickets SET status = 'USED', checked_in_at = NOW() WHERE ... AND status = 'VALID'`. Repeated scans never revert a ticket to `VALID` and immediately return `409 Conflict` (`"Already scanned at HH:MM"`). Every accepted and rejected scan is persisted in `AttendanceLog`.
-- **Dynamic Versioned Registration Forms:** Supports `TEXT`, `EMAIL`, `NUMBER`, `DROPDOWN`, `MULTIPLE_CHOICE`, `CHECKBOX`, and `DATE`. Editing a form creates a new `EventForm` version so previously submitted `FormResponse` records always remain bound to the version active at submission time.
-- **Open-Meteo Weather Integration:** Automatically fetches 7-day forecasts from `api.open-meteo.com` (free, keyless) for outdoor events, using DB caching (`weather_cache_json`, `weather_cached_at`), strict timeouts, and graceful degradation.
-- **Reliable Async Notifications (`OutboxEvent`):** Covers individual confirmations, team application receipts, club manager alerts, team acceptance/rejection notices, secure invitation links, account-linking confirmations, event updates, and reminders without failing committed DB transactions if the email provider is temporarily slow.
+The following describes the intended security and integration design. Features not listed as implemented in Section 7 remain planned.
+
+- **Cryptographic QR Access Control:** Each QR ticket is designed to carry an HMAC-SHA256-signed payload. At entry, the backend should verify the organizer's authentication, event assignment, `SCAN_TICKETS` permission, QR signature, and event ID. A successful scan should atomically transition the ticket from `VALID` to `USED`. Repeated scans should be rejected with a `409 Conflict` response and an `"Already scanned at HH:MM"` message. Accepted and rejected scans are intended to be recorded in `AttendanceLog`.
+
+- **Dynamic Versioned Registration Forms:** The planned form system supports `TEXT`, `EMAIL`, `NUMBER`, `DROPDOWN`, `MULTIPLE_CHOICE`, `CHECKBOX`, and `DATE`. Editing a form creates a new `EventForm` version so previously submitted responses remain associated with the version active at submission time.
+
+- **Open-Meteo Weather Integration:** The platform is designed to retrieve seven-day forecasts from the free, keyless `api.open-meteo.com` API for outdoor events. Planned safeguards include database caching, request timeouts, and graceful degradation.
+
+- **Reliable Asynchronous Notifications (`OutboxEvent`):** The intended notification system covers individual confirmations, team application receipts, manager alerts, acceptance and rejection notices, invitation links, event updates, and reminders. An outbox-based approach is planned to prevent temporary email-provider failures from affecting committed database transactions.
 
 ---
 
 ## 5. System Architecture & Technology Stack
 
+The following table describes the selected technologies and intended architecture. Deployment providers are planned choices, not confirmation of a completed public deployment.
+
 | Layer | Technology | Role & Design Notes |
 |---|---|---|
-| **Frontend** | React + Vite, Tailwind CSS, Zustand / Context API | Responsive participant portal, mobile-first camera QR scanner, club review dashboard, cold-start UX handling. Hosted on **Vercel** *(design choice within PDF free-tier options)*. |
-| **Backend API** | Python 3.12+, FastAPI, Uvicorn | Layered REST architecture (`Routes -> Services -> Models/Repositories`), automatic OpenAPI (`/docs`), `GET /health` cold-start probe. Hosted on **Render** *(free-tier choice)*. |
-| **Data & Migrations** | PostgreSQL 16, SQLAlchemy ORM, Alembic, Pydantic v2 | 24 normalized domain tables, partial unique indexes, row-level locking (`SELECT ... FOR UPDATE`), N+1 prevention (`joinedload`/`selectinload`). Hosted on **Neon** *(persistent free-tier PostgreSQL)*. |
-| **Security** | JWT, Argon2 / bcrypt, `qrcode` + HMAC-SHA256 | Strict RBAC & ownership validation, zero SQL string concatenation, environment-based secrets (`.env.example`). |
-| **CI/CD & Quality** | GitHub, GitHub Actions, `ruff`, `black`, `ESLint`, `Prettier`, `pytest` | Automated linting, unit & integration tests, and production frontend build checks on every push/PR. |
-| **External APIs** | Open-Meteo, Email Provider (SMTP/API), Google Sheets API *(optional)* | Weather forecasting (mandatory), async transactional emails, and optional Google Sheets export. |
+| **Frontend** | React + Vite, Tailwind CSS, Zustand / Context API | Planned responsive participant portal, mobile-friendly QR scanner, and club review dashboard. Vercel is the intended hosting option. |
+| **Backend API** | Python 3.12+, FastAPI, Uvicorn | Implemented FastAPI foundation with a layered REST architecture, automatic OpenAPI documentation, and `GET /health`. Render is the intended hosting option. |
+| **Data & Migrations** | PostgreSQL, SQLAlchemy ORM, Alembic, Pydantic v2 | Implemented PostgreSQL integration, 22 SQLAlchemy models, and versioned database migrations. Neon is the current PostgreSQL provider. |
+| **Security** | JWT, Argon2 (`pwdlib`), `python-jose` | Implemented password hashing, JWT authentication, and reusable authorization foundations. HMAC-SHA256 QR signing is part of the planned ticketing design. |
+| **CI & Quality** | GitHub, GitHub Actions, Ruff, Black, pytest | Implemented backend CI for linting, formatting checks, and automated tests. Frontend checks are planned for a later milestone. |
+| **External APIs** | Open-Meteo, Email Provider, Google Sheets API (optional) | Planned weather forecasts, asynchronous email notifications, and optional spreadsheet synchronization. |
+
+### Architectural Principles
+
+- **Layered backend:** API routes, services, repositories, and ORM models have separate responsibilities.
+- **Database integrity:** PostgreSQL constraints, foreign keys, indexes, and migrations protect persisted data.
+- **Security by design:** Passwords are hashed, JWTs are validated, and authorization checks are scoped to the relevant resources.
+- **Transactional operations:** Critical operations such as ticket reservation and check-in are designed to use database transactions.
+- **Configuration through environment variables:** Secrets and environment-specific settings are not committed to the repository.
 
 ---
 
 ## 6. UML Architecture & Visual Diagrams
 
-All diagrams below are maintained as editable PlantUML sources in [`docs/uml/`](docs/uml/README.md) with matching vector SVG, high-DPI PNG, and vector PDF exports.
+The UML package documents the intended system architecture and requirements. Editable PlantUML sources and their exports are maintained in [`docs/uml/`](docs/uml/README.md).
 
 ### 1. Use Case Diagram
 
-Captures all 4 primary actors (`University Administrator`, `Club Manager`, `Event Organizer`, `Participant`), external systems (`Email Provider`, `Open-Meteo Weather API`, `Google Sheets API`), club-ownership and per-event RBAC `<<include>>` constraints, and both conference and hackathon registration workflows.
+Captures the four primary actors (`University Administrator`, `Club Manager`, `Event Organizer`, and `Participant`), external systems (`Email Provider`, `Open-Meteo Weather API`, and optional `Google Sheets API`), club-ownership rules, event-level authorization, and the two registration workflows.
 
 ![EventCheck Use Case Diagram](docs/uml/01-use-case.png)
 
@@ -119,7 +142,9 @@ Captures all 4 primary actors (`University Administrator`, `Club Manager`, `Even
 
 ### 2. Domain Class Diagram
 
-Serves as the blueprint for our SQLAlchemy ORM models across **24 domain tables** and **18 enumerations**, modeling multi-club memberships, per-event organizer permissions, hackathon `Team`/`TeamMember`/`TeamApplication`/`TeamInvitation` entities, nullable `Ticket.participant_id` for post-acceptance account linking, versioned forms (`EventForm` -> `FormField`, `FormResponse` -> `FormAnswer`), `AttendanceLog`, `OutboxEvent`, and optional `GoogleSheetIntegration`/`SheetSyncLog`.
+Documents the domain model, including users, clubs, memberships, events, organizer permissions, ticket categories, tickets, hackathon teams, applications, invitations, forms, attendance records, and notifications.
+
+The conceptual design also includes optional future Google Sheets integration entities. The current SQLAlchemy implementation contains **22 models and 17 enumerations**; optional future entities should not be interpreted as already implemented database models.
 
 ![EventCheck Domain Class Diagram](docs/uml/02-class-diagram.png)
 
@@ -129,7 +154,7 @@ Serves as the blueprint for our SQLAlchemy ORM models across **24 domain tables*
 
 ### 3. QR Ticket Check-In Sequence Diagram
 
-Traces the numbered (`1–59`) runtime interaction from mobile QR scan to database commit, covering all authorization checks (`401`, `403`), cryptographic HMAC-SHA256 validation (`INVALID_QR`, `WRONG_EVENT`), atomic `VALID -> USED` update, duplicate scan rejection (`409 "Already scanned at HH:MM"`), audit logging, and optional post-commit async Google Sheets sync.
+Describes the intended interaction from a mobile QR scan to database validation and commit. It documents authentication and authorization checks, HMAC-SHA256 verification, event matching, atomic `VALID -> USED` ticket transitions, duplicate-scan rejection, audit logging, and optional post-commit spreadsheet synchronization.
 
 ![EventCheck QR Check-In Sequence Diagram](docs/uml/03-qr-checkin-sequence.png)
 
@@ -139,7 +164,7 @@ Traces the numbered (`1–59`) runtime interaction from mobile QR scan to databa
 
 ### 4. Ticket Lifecycle State Machine
 
-Distinguishes the mandatory core lifecycle (`[*] -> VALID -> USED` with irreversible consumption) from optional extensions (`CANCELLED`, `EXPIRED`), and specifies the guard conditions for both `INDIVIDUAL` automatic reservations and `TEAM` club-approved issuance.
+Distinguishes the mandatory ticket lifecycle (`VALID -> USED`) from optional future states such as `CANCELLED` and `EXPIRED`. It also documents the intended issuance rules for individual reservations and club-approved team applications.
 
 ![EventCheck Ticket Lifecycle State Machine](docs/uml/04-ticket-state-machine.png)
 
@@ -149,7 +174,7 @@ Distinguishes the mandatory core lifecycle (`[*] -> VALID -> USED` with irrevers
 
 ### 5. Registration & Hackathon Approval Activity Diagram
 
-Contrasts the end-to-end decision logic across swimlanes (`Participant / Team Leader`, `Backend API`, `PostgreSQL`, `Async Worker / Email`, `Club Manager`): immediate `INDIVIDUAL` reservation (`LIMITED` vs. `UNLIMITED`) versus `TEAM` application submission (`PENDING`), Club Manager review (`Reject` vs. atomic `N`-seat `Accept`), and secure member invitation linking.
+Contrasts the intended individual reservation and team application workflows across the participant, backend, PostgreSQL, asynchronous email worker, and club manager. It includes limited and unlimited capacity decisions, pending applications, rejection, atomic team acceptance, and secure member invitation linking.
 
 ![EventCheck Registration and Approval Activity Diagram](docs/uml/05-reservation-activity.png)
 
@@ -159,7 +184,7 @@ Contrasts the end-to-end decision logic across swimlanes (`Participant / Team Le
 
 ### 6. Deployment & Component Architecture Diagram
 
-Illustrates the deployed free-tier topology across client browsers, **Vercel** (React + Vite), **Render** (FastAPI, Auth/RBAC, Ticketing/Teams/QR, Weather, SQLAlchemy, Alembic, Outbox Worker), **Neon** (PostgreSQL 16 over TLS), **GitHub Actions** CI/CD, and external APIs (**Open-Meteo**, Email Provider, optional Google Sheets).
+Illustrates the **target deployment architecture**, including client browsers, Vercel (React + Vite), Render (FastAPI), Neon (PostgreSQL), GitHub Actions, and external services such as Open-Meteo and an email provider. These are planned deployment components, not a claim that the complete platform is already deployed.
 
 ![EventCheck Deployment and Component Architecture Diagram](docs/uml/06-deployment.png)
 
@@ -173,73 +198,123 @@ Illustrates the deployed free-tier topology across client browsers, **Vercel** (
 
 | Component | Status | Notes |
 |---|---|---|
-| **UML Architecture Package** | Implemented | 6 PlantUML diagrams + exports in `docs/uml/` |
-| **Database Models & Alembic Migrations** | Implemented | 22 SQLAlchemy 2.x models, 17 enums, composite FKs, partial unique indexes (`56edd89cf666`, `1a6f3f140142`) |
-| **Authentication & RBAC Foundation** | Implemented | Argon2 password hashing, JWT auth, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, reusable RBAC dependencies |
-| **Backend CI** | Implemented | `.github/workflows/backend-ci.yml` (Ruff, Black, pytest) |
-| **Clubs, Events, Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming milestones |
-| **Notifications, Outbox Worker, Open-Meteo & Frontend** | Not yet implemented | Planned for upcoming milestones |
+| **UML Architecture Package** | Implemented | Six PlantUML diagrams and their exports in `docs/uml/`. |
+| **Database Models & Alembic Migrations** | Implemented | 22 SQLAlchemy 2.x models, 17 enums, composite foreign keys, partial unique indexes, and database integrity constraints. |
+| **Authentication & JWT** | Implemented | Argon2 password hashing, JWT creation and validation, registration, login, and current-user endpoint. |
+| **Authorization Foundation** | Implemented | Reusable university-admin, club-manager, event-permission, and resource-ownership checks. |
+| **Backend CI** | Implemented | `.github/workflows/backend-ci.yml` runs Ruff, Black, and pytest. |
+| **Clubs, Events, Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming development milestones. |
+| **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
+| **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned. |
+| **Public Application Deployment** | Not yet completed | Deployment architecture and hosting choices are documented for a later milestone. |
 
 ### Layered Architecture
 
-The backend follows a strict layered architecture:
+The backend follows a layered architecture:
 
 ```text
-API Routes (app/api/routes/) -> Services (app/services/) -> Repositories (app/repositories/) -> Models (app/models/)
+API Routes (app/api/routes/)
+        |
+        v
+Services (app/services/)
+        |
+        v
+Repositories (app/repositories/)
+        |
+        v
+Models (app/models/)
 ```
+
+- **API Routes:** Handle HTTP requests, responses, and dependency injection.
+- **Services:** Contain business logic and coordinate application operations.
+- **Repositories:** Encapsulate database queries and data-access operations.
+- **Models:** Define the SQLAlchemy ORM entities and relationships.
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` at the repository root and configure your local values (never commit `.env`):
+Copy `.env.example` to `.env` at the repository root and configure your local values. Never commit `.env` or expose its secrets.
 
-- **App:** `APP_NAME`, `APP_ENV`, `DEBUG`, `API_V1_PREFIX` (`/api/v1`), `CORS_ORIGINS`
-- **Database:** `DATABASE_URL` (`postgresql+psycopg://...`), optional `TEST_DATABASE_URL` for isolated PostgreSQL integration tests
-- **Security:** `JWT_SECRET_KEY` (must be >= 32 random chars when `APP_ENV=production`), `JWT_ALGORITHM` (`HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (`60`)
+Main configuration variables include:
+
+- **Application:** `APP_NAME`, `APP_ENV`, `DEBUG`, `API_V1_PREFIX`, `CORS_ORIGINS`
+- **Database:** `DATABASE_URL` (`postgresql+psycopg://...`)
+- **Testing:** Optional `TEST_DATABASE_URL` for an isolated PostgreSQL integration-test database
+- **Security:** `JWT_SECRET_KEY`, `JWT_ALGORITHM` (default `HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (default `60`)
+
+In production, the JWT secret must be a sufficiently strong random value. The application rejects insecure placeholder or short secrets.
 
 ### Local Setup & Running the Backend
 
+Requirements: Python 3.12 or later and access to a configured PostgreSQL database.
+
+From the repository root, create your local environment file using `.env.example`, then run:
+
 ```powershell
+# Create and activate the virtual environment
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
 
-# Apply Alembic migrations to your configured PostgreSQL database
+# Install the backend and development dependencies
+python -m pip install -e ".[dev]"
+
+# Apply database migrations
 alembic upgrade head
 
-# Seed initial platform roles (USER, UNIVERSITY_ADMIN) and organizer permissions
+# Seed initial platform roles and organizer permissions
 python -m app.db.seed
 
-# Start FastAPI development server
+# Start the FastAPI development server
 uvicorn app.main:app --reload
 ```
 
+Available endpoints:
+
 - **Health Check:** `GET /health`
-- **Interactive OpenAPI Docs:** `GET /docs` (and `GET /redoc`)
+- **Interactive OpenAPI Documentation:** `GET /docs`
+- **Alternative API Documentation:** `GET /redoc`
 
-### Implemented Authentication & Authorization Endpoints
+### Implemented Authentication Endpoints
 
-- `POST /api/v1/auth/register` — Public JSON registration (`email`, `password`, `full_name`, optional `student_id`). Normalizes email, hashes password with Argon2, rejects role-assignment fields (`422`), rejects duplicate emails (`409`), and always assigns the `USER` platform role server-side.
-- `POST /api/v1/auth/login` — Public JSON login (`email`, `password`). Verifies Argon2 hash (with dummy-hash timing protection for unknown emails), rejects inactive accounts, and returns `{"access_token": "...", "token_type": "bearer"}` (`401` on failure).
-- `GET /api/v1/auth/me` — Protected endpoint requiring `Authorization: Bearer <token>`. Validates JWT signature, expiration, UUID `sub` claim, and active user status, returning `UserResponse` without `password_hash`.
+- **`POST /api/v1/auth/register`** — Public JSON registration using `email`, `password`, `full_name`, and optional `student_id`. Normalizes email, hashes the password with Argon2, rejects unsupported role-assignment fields, rejects duplicate email addresses, and assigns the ordinary `USER` platform role on the server side.
+
+- **`POST /api/v1/auth/login`** — Public JSON login using `email` and `password`. Verifies the password hash, uses dummy-hash verification for unknown email addresses to reduce timing differences, rejects inactive accounts, and returns an access token.
+
+  Successful response:
+
+  ```json
+  {
+    "access_token": "...",
+    "token_type": "bearer"
+  }
+  ```
+
+  Authentication failures return `401 Unauthorized`.
+
+- **`GET /api/v1/auth/me`** — Protected endpoint requiring `Authorization: Bearer <token>`. Validates the JWT signature, expiration, UUID `sub` claim, and active user status. Returns the authenticated user's public information without exposing `password_hash`.
 
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 
-- `require_university_admin` — Requires `PlatformRole.code == "UNIVERSITY_ADMIN"` (global access).
-- `require_club_manager` — Requires `UNIVERSITY_ADMIN` or an active `ClubMembership` (`role=MANAGER`, `is_active=True`) for the target `club_id`.
-- `require_event_permission(permission_code)` — Requires an active `EventOrganizer` assignment on the target `event_id` with the exact `PermissionCode`: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, or `EXPORT_PARTICIPANTS`.
-- `ensure_resource_owner` — Enforces `current_user.id == owner_user_id` (`403` otherwise).
+The current authorization foundation provides:
+
+- **`require_university_admin`** — Requires the `UNIVERSITY_ADMIN` platform role.
+- **`require_club_manager`** — Requires an administrator or an active `ClubMembership` with `role=MANAGER` for the requested club.
+- **`require_event_permission(permission_code)`** — Requires an active `EventOrganizer` assignment for the requested event and the exact permission code: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, or `EXPORT_PARTICIPANTS`.
+- **`ensure_resource_owner`** — Checks that the authenticated user's ID matches the resource owner ID.
+
+These are reusable authorization foundations. Full club and event API routes that apply them to the complete application workflows remain future work.
 
 ### Running Quality Checks & Tests
 
+From the backend directory, with the virtual environment activated:
+
 ```powershell
-cd backend
 ruff check app tests
 black --check app tests
 pytest -v
 ```
 
-> **Note on PostgreSQL Tests:** `tests/test_postgresql_integration.py` runs only when `TEST_DATABASE_URL` is set to an isolated PostgreSQL test database (never `DATABASE_URL`) and skips automatically in environments without `TEST_DATABASE_URL` (such as GitHub Actions).
+**PostgreSQL Integration Tests:** `tests/test_postgresql_integration.py` uses `TEST_DATABASE_URL` to connect to an isolated PostgreSQL test database. It must not point to the development database configured through `DATABASE_URL`. These tests skip automatically when the dedicated test database configuration is unavailable, such as in the current GitHub Actions workflow.
 
 ---
 
@@ -247,28 +322,41 @@ pytest -v
 
 ```text
 EventCheck/
-├── .env.example                       # Documented environment variable placeholders
-├── .gitignore                         # Python, venv, .env, IDE, OS & cache ignores
+├── .env.example
+├── .gitignore
 ├── .github/
 │   └── workflows/
-│       └── backend-ci.yml             # Ruff, Black & pytest CI on main pushes/PRs
-├── README.md                          # Project overview, backend setup & UML architecture
+│       └── backend-ci.yml
+├── README.md
 ├── docs/
-│   └── uml/                           # 6 PlantUML diagrams, SVG/PNG/PDF exports & guide
+│   └── uml/
+│       ├── README.md
+│       ├── 01-use-case.puml
+│       ├── 02-class-diagram.puml
+│       ├── 03-qr-checkin-sequence.puml
+│       ├── 04-ticket-state-machine.puml
+│       ├── 05-reservation-activity.puml
+│       ├── 06-deployment.puml
+│       └── ... diagram exports
 └── backend/
-    ├── pyproject.toml                 # Python 3.12+ dependencies, Ruff, Black & pytest config
-    ├── alembic.ini                    # Alembic configuration
-    ├── alembic/                       # Migration environment & versioned revisions
+    ├── pyproject.toml
+    ├── alembic.ini
+    ├── alembic/
+    │   └── versions/
     ├── app/
-    │   ├── main.py                    # FastAPI app factory, CORS & router mounting
-    │   ├── api/                       # API router & versioned route handlers
-    │   ├── core/                      # Settings, Argon2/JWT security & RBAC dependencies
-    │   ├── db/                        # SQLAlchemy Base, session factory & seed script
-    │   ├── models/                    # SQLAlchemy 2.x ORM models & enums
-    │   ├── repositories/              # User & authorization data-access queries
-    │   ├── schemas/                   # Pydantic v2 request/response schemas
-    │   └── services/                  # Auth & authorization business logic
-    └── tests/                         # Unit, API, constraint & PostgreSQL integration tests
+    │   ├── main.py
+    │   ├── api/
+    │   ├── core/
+    │   ├── db/
+    │   ├── models/
+    │   ├── repositories/
+    │   ├── schemas/
+    │   └── services/
+    └── tests/
 ```
 
-For the full **Requirements-to-UML Traceability Matrix**, source-of-truth breakdown, and instructions for editing or re-rendering PlantUML diagrams, see [`docs/uml/README.md`](docs/uml/README.md).
+For the full **Requirements-to-UML Traceability Matrix**, diagram source-of-truth details, and instructions for editing or re-rendering PlantUML diagrams, see [`docs/uml/README.md`](docs/uml/README.md).
+
+---
+
+**Project principle:** EventCheck is being developed incrementally. The repository documents both the implemented engineering foundation and the target architecture, with implementation status stated explicitly so that progress remains verifiable.

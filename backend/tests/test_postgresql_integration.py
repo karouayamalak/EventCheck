@@ -505,3 +505,59 @@ def test_pg_concurrent_hackathon_team_acceptance(pg_engine: Engine, pg_session: 
 
     assert results.count(True) == 1
     assert results.count(False) == 1
+
+
+def test_pg_concurrent_category_quota_creation(pg_engine: Engine, pg_session: Session) -> None:
+    """Two concurrent category creations competing for remaining capacity allow only one."""
+    from app.schemas.event import TicketCategoryCreateRequest
+    from app.services.event_service import EventConflictError, EventService
+
+    manager, _club, ev, _std_cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=100,
+        quota=60,
+    )
+    event_id = ev.id
+    manager_id = manager.id
+
+    service = EventService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt_create_category(name: str, quota: int) -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, manager_id)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.create_category(
+                db,
+                event_id=event_id,
+                payload=TicketCategoryCreateRequest(name=name, quota=quota),
+                current_user=user,
+            )
+            return True
+        except EventConflictError:
+            db.rollback()
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt_create_category, "Student", 30)
+        f2 = pool.submit(attempt_create_category, "Staff", 30)
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        total_quota = conn.execute(
+            text(
+                "SELECT COALESCE(SUM(quota), 0) FROM ticket_categories "
+                "WHERE event_id = :eid AND is_active = TRUE AND quota IS NOT NULL"
+            ),
+            {"eid": event_id},
+        ).scalar_one()
+    assert total_quota == 90

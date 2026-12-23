@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { CLUBS } from '../data/eventCheckData';
+import { RefreshCw } from 'lucide-react';
+import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckLogo, FooterRunnerSvg } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 
 export function FooterSection({ footerRef, onNavigate, onOpenClub }) {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const { clubs, loading, error, isFallbackClubs, reload } = usePublicCatalog();
 
   const handleSubscribe = (e) => {
     e.preventDefault();
@@ -27,46 +29,58 @@ export function FooterSection({ footerRef, onNavigate, onOpenClub }) {
         <div className="s20-2">
           <EventCheckLogo variant="dark" height={44} />
           <p className="s20-sub">
-            Click any campus club logo to open its dedicated page &amp; reserve tickets
+            Click any campus club logo to open its dedicated page &amp; explore events
+            {isFallbackClubs && !error && !loading ? ' (Showcase Preview)' : ''}
           </p>
         </div>
 
-        {/* Desktop Clubs Row */}
-        <div className="s20-3 s20-desktop">
-          {CLUBS.map((club) => (
-            <button
-              key={club.slug}
-              type="button"
-              onClick={() => onOpenClub?.(club.slug)}
-              className="s20-4-club"
-              title={`Visit ${club.name}`}
-              aria-label={`Open ${club.name} Club Page`}
-            >
-              <img src={club.logo} alt={club.name} />
+        {error ? (
+          <div style={{ textAlign: 'center', padding: '16px 0' }}>
+            <p style={{ fontSize: 14, opacity: 0.85, marginBottom: 10 }}>{error}</p>
+            <button type="button" onClick={reload} className="account-action-btn">
+              <RefreshCw size={14} /> Retry Clubs
             </button>
-          ))}
-        </div>
-
-        {/* Mobile Auto-Scrolling Club Marquee (exact nynjfwc26.com .s20-marquee behavior) */}
-        <div className="s20-3 s20-mobile">
-          <div className="s20-marquee">
-            <div className="s20-marquee-track">
-              {[0, 1, 2].map((dup) =>
-                CLUBS.map((club) => (
-                  <button
-                    key={`${dup}-${club.slug}`}
-                    type="button"
-                    onClick={() => onOpenClub?.(club.slug)}
-                    className="s20-marquee-item"
-                    aria-label={`Open ${club.name} Club Page`}
-                  >
-                    <img src={club.logo} alt={club.name} />
-                  </button>
-                ))
-              )}
-            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Desktop Clubs Row */}
+            <div className="s20-3 s20-desktop">
+              {clubs.map((club) => (
+                <button
+                  key={club.slug}
+                  type="button"
+                  onClick={() => onOpenClub?.(club.slug)}
+                  className="s20-4-club"
+                  title={`Visit ${club.name}`}
+                  aria-label={`Open ${club.name} Club Page`}
+                >
+                  <img src={club.logo} alt={club.name} />
+                </button>
+              ))}
+            </div>
+
+            {/* Mobile Auto-Scrolling Club Marquee (exact nynjfwc26.com .s20-marquee behavior) */}
+            <div className="s20-3 s20-mobile">
+              <div className="s20-marquee">
+                <div className="s20-marquee-track">
+                  {[0, 1, 2].map((dup) =>
+                    clubs.map((club) => (
+                      <button
+                        key={`${dup}-${club.slug}`}
+                        type="button"
+                        onClick={() => onOpenClub?.(club.slug)}
+                        className="s20-marquee-item"
+                        aria-label={`Open ${club.name} Club Page`}
+                      >
+                        <img src={club.logo} alt={club.name} />
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       {/* Main Electric Blue Footer */}

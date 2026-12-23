@@ -169,8 +169,12 @@ function DeterministicQrSvg({ seed, fg = '#242F12', bg = '#ffffff', size = 104 }
   );
 }
 
-export function OrigoClubPage({ onBack, onSelectClub }) {
-  const club = useMemo(() => CLUBS.find((c) => c.slug === 'toucan') || CLUBS[0], []);
+export function OrigoClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
+  const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
+  const club = useMemo(
+    () => propClub || clubList.find((c) => c.slug === 'toucan') || clubList[0],
+    [propClub, clubList]
+  );
   const pageRef = useRef(null);
 
   const [following, setFollowing] = useState(false);
@@ -301,7 +305,7 @@ export function OrigoClubPage({ onBack, onSelectClub }) {
           >
             Clubs:
           </span>
-          {CLUBS.map((c) => (
+          {clubList.map((c) => (
             <button
               key={c.slug}
               type="button"

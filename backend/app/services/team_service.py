@@ -15,6 +15,7 @@ from app.models.enums import (
     CapacityType,
     EventStatus,
     InvitationStatus,
+    NotificationType,
     RegistrationStatus,
     RegistrationType,
     TeamMemberRole,
@@ -42,6 +43,7 @@ from app.schemas.ticket import (
     TicketWithQRResponse,
 )
 from app.services.authorization_service import AuthorizationError, AuthorizationService
+from app.services.notification_service import NotificationService
 
 
 class TeamNotFoundError(Exception):
@@ -66,10 +68,12 @@ class TeamService:
         team_repository: TeamRepository | None = None,
         ticket_repository: TicketRepository | None = None,
         authorization_service: AuthorizationService | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self.team_repository = team_repository or TeamRepository()
         self.ticket_repository = ticket_repository or TicketRepository()
         self.authorization_service = authorization_service or AuthorizationService()
+        self.notification_service = notification_service or NotificationService()
 
     def _validate_team_ready_for_application(
         self,
@@ -662,6 +666,21 @@ class TeamService:
                 event_id=event.id,
                 team_id=team.id,
             )
+            manager_ids = (
+                self.notification_service.notification_repository.list_active_club_manager_user_ids(
+                    db, event.club_id
+                )
+            )
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="TeamApplication",
+                aggregate_id=application.id,
+                notification_type=NotificationType.TEAM_APPLIED,
+                recipient_user_ids=manager_ids,
+                title=f"New team application: {team.name}",
+                message=f"Team '{team.name}' submitted an application for {event.title}.",
+            )
             db.commit()
         except (TeamNotFoundError, TeamConflictError, AuthorizationError):
             db.rollback()
@@ -759,6 +778,24 @@ class TeamService:
             application.reviewed_at = now
             application.reviewed_by_id = current_user.id
             application.rejection_reason = payload.rejection_reason
+
+            members = self.team_repository.list_members_by_team_for_update(db, team.id)
+            recipient_ids = [m.user_id for m in members if m.user_id is not None] or [
+                team.leader_user_id
+            ]
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="TeamApplication",
+                aggregate_id=application.id,
+                notification_type=NotificationType.TEAM_REJECTED,
+                recipient_user_ids=recipient_ids,
+                title=f"Team application rejected: {team.name}",
+                message=(
+                    f"Application for '{team.name}' in {event.title} was rejected: "
+                    f"{payload.rejection_reason}"
+                ),
+            )
             db.commit()
         except (TeamNotFoundError, TeamConflictError, AuthorizationError):
             db.rollback()
@@ -891,6 +928,21 @@ class TeamService:
                         qr_token=qr_token,
                     )
                 )
+
+            recipient_ids = [m.user_id for m in members if m.user_id is not None]
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="TeamApplication",
+                aggregate_id=application.id,
+                notification_type=NotificationType.TEAM_ACCEPTED,
+                recipient_user_ids=recipient_ids,
+                title=f"Team application accepted: {team.name}",
+                message=(
+                    f"Team '{team.name}' was accepted for {event.title}. "
+                    "Your Standard ticket is now available."
+                ),
+            )
 
             db.commit()
         except (TeamNotFoundError, TeamConflictError, AuthorizationError):

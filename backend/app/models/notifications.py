@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -29,7 +30,10 @@ class Notification(Base):
     """In-app and channel-tracked notification for a user."""
 
     __tablename__ = "notifications"
-    __table_args__ = (Index("ix_notifications_user_id_is_read", "user_id", "is_read"),)
+    __table_args__ = (
+        UniqueConstraint("outbox_event_id", "user_id", name="uq_notifications_outbox_user"),
+        Index("ix_notifications_user_id_is_read", "user_id", "is_read"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -40,6 +44,11 @@ class Notification(Base):
     event_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("events.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    outbox_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("outbox_events.id", ondelete="SET NULL"),
         nullable=True,
     )
     type: Mapped[NotificationType] = mapped_column(

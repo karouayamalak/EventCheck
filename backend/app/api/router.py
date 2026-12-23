@@ -10,6 +10,7 @@ from app.api.routes.notifications import router as notifications_router
 from app.api.routes.organizers import router as organizers_router
 from app.api.routes.teams import router as teams_router
 from app.api.routes.tickets import router as tickets_router
+from app.api.routes.users import router as users_router
 from app.core.config import settings
 
 api_router = APIRouter()
@@ -23,3 +24,4 @@ api_router.include_router(organizers_router, prefix=settings.api_v1_prefix)
 api_router.include_router(attendance_router, prefix=settings.api_v1_prefix)
 api_router.include_router(forms_router, prefix=settings.api_v1_prefix)
 api_router.include_router(notifications_router, prefix=settings.api_v1_prefix)
+api_router.include_router(users_router, prefix=settings.api_v1_prefix)

@@ -36,6 +36,24 @@ class AuthorizationRepository:
         )
         return db.scalar(stmt) is not None
 
+    def has_any_active_club_manager_membership(
+        self,
+        db: Session,
+        *,
+        user_id: uuid.UUID,
+    ) -> bool:
+        """Return True if the user holds an active MANAGER membership in at least one club."""
+        stmt = (
+            select(ClubMembership.id)
+            .where(
+                ClubMembership.user_id == user_id,
+                ClubMembership.role == ClubRole.MANAGER,
+                ClubMembership.is_active.is_(True),
+            )
+            .limit(1)
+        )
+        return db.scalar(stmt) is not None
+
     def has_event_organizer_permission(
         self,
         db: Session,

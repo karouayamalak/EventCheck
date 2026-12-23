@@ -49,6 +49,21 @@ class AuthorizationService:
         ):
             raise AuthorizationError("You do not have manager access to this club.")
 
+    def ensure_can_search_users(
+        self,
+        db: Session,
+        *,
+        user: User,
+    ) -> None:
+        """Allow University Administrators or active Club Managers to look up users."""
+        if self.is_university_admin(user):
+            return
+        if not self.authorization_repository.has_any_active_club_manager_membership(
+            db,
+            user_id=user.id,
+        ):
+            raise AuthorizationError("You do not have permission to search users.")
+
     def ensure_event_organizer_permission(
         self,
         db: Session,

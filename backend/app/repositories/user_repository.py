@@ -29,6 +29,27 @@ class UserRepository:
         stmt = select(User).options(joinedload(User.platform_role)).where(User.id == user_id)
         return db.scalar(stmt)
 
+    def search_active_by_email_prefix(
+        self,
+        db: Session,
+        *,
+        email_query: str,
+        limit: int = 10,
+    ) -> list[User]:
+        """Search active users by case-insensitive email prefix."""
+        normalized = normalize_email(email_query)
+        escaped = normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = (
+            select(User)
+            .where(
+                User.is_active.is_(True),
+                func.lower(User.email).like(f"{escaped}%", escape="\\"),
+            )
+            .order_by(User.email.asc())
+            .limit(limit)
+        )
+        return list(db.scalars(stmt).all())
+
     def get_platform_role_by_code(self, db: Session, code: str) -> PlatformRole | None:
         """Fetch a platform role by its unique code."""
         stmt = select(PlatformRole).where(PlatformRole.code == code)

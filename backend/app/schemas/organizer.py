@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import PermissionCode
+from app.models.enums import EventStatus, PermissionCode
 
 
 class EventOrganizerAssignRequest(BaseModel):
@@ -70,3 +70,31 @@ class EventOrganizerResponse(BaseModel):
     is_active: bool
     permissions: list[PermissionCode] = Field(default_factory=list)
     user: EventOrganizerUserSummary | None = None
+
+
+class OrganizerEventSummary(BaseModel):
+    """Minimal event metadata returned for an organizer's assigned events."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    club_id: uuid.UUID
+    title: str
+    starts_at: datetime
+    ends_at: datetime
+    status: EventStatus
+
+
+class MyOrganizerAssignmentResponse(BaseModel):
+    """Active organizer assignment and exact granted permissions for the current user."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    assigned_by_id: uuid.UUID
+    assigned_at: datetime
+    is_active: bool
+    permissions: list[PermissionCode] = Field(default_factory=list)
+    event: OrganizerEventSummary

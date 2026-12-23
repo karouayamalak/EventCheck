@@ -48,6 +48,20 @@ class ClubRepository:
         stmt = stmt.order_by(Club.name.asc())
         return list(db.scalars(stmt).all())
 
+    def list_managed_clubs_by_user(self, db: Session, user_id: uuid.UUID) -> list[Club]:
+        """List clubs where the user holds an active MANAGER membership."""
+        stmt = (
+            select(Club)
+            .join(ClubMembership, ClubMembership.club_id == Club.id)
+            .where(
+                ClubMembership.user_id == user_id,
+                ClubMembership.role == ClubRole.MANAGER,
+                ClubMembership.is_active.is_(True),
+            )
+            .order_by(Club.name.asc())
+        )
+        return list(db.scalars(stmt).all())
+
     def create_club(
         self,
         db: Session,

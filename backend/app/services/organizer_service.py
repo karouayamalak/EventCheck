@@ -12,6 +12,8 @@ from app.schemas.organizer import (
     EventOrganizerPermissionsUpdateRequest,
     EventOrganizerResponse,
     EventOrganizerUserSummary,
+    MyOrganizerAssignmentResponse,
+    OrganizerEventSummary,
 )
 from app.services.authorization_service import AuthorizationError, AuthorizationService
 
@@ -86,6 +88,38 @@ class OrganizerService:
 
         rows = self.organizer_repository.list_organizers_by_event(db, event.id)
         return [_to_organizer_response(org, user) for org, user in rows]
+
+    def list_my_assignments(
+        self,
+        db: Session,
+        *,
+        current_user: User,
+    ) -> list[MyOrganizerAssignmentResponse]:
+        """List active event organizer assignments and exact permissions for current_user."""
+        rows = self.organizer_repository.list_assignments_by_user(db, current_user.id)
+        assignments: list[MyOrganizerAssignmentResponse] = []
+        for organizer, event in rows:
+            codes = sorted(
+                [
+                    gp.permission.code
+                    for gp in organizer.granted_permissions
+                    if gp.permission is not None
+                ],
+                key=lambda c: c.value,
+            )
+            assignments.append(
+                MyOrganizerAssignmentResponse(
+                    id=organizer.id,
+                    event_id=organizer.event_id,
+                    user_id=organizer.user_id,
+                    assigned_by_id=organizer.assigned_by_id,
+                    assigned_at=organizer.assigned_at,
+                    is_active=organizer.is_active,
+                    permissions=codes,
+                    event=OrganizerEventSummary.model_validate(event),
+                )
+            )
+        return assignments
 
     def assign_organizer(
         self,

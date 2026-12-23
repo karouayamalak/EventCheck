@@ -53,6 +53,16 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return the authenticated User if a Bearer header is present, or None if anonymous."""
+    if credentials is None:
+        return None
+    return get_current_user(credentials=credentials, db=db)
+
+
 def require_university_admin(
     current_user: User = Depends(get_current_user),
 ) -> User:

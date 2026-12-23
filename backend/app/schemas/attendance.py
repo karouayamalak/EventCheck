@@ -44,20 +44,34 @@ class AttendanceLogResponse(BaseModel):
     id: uuid.UUID
     event_id: uuid.UUID
     ticket_id: uuid.UUID | None
+    holder_email: str | None = None
+    checked_in_at: datetime | None = None
     scanned_by_id: uuid.UUID
     scan_result: ScanResult
     rejection_reason: str | None
     scanned_at: datetime
 
 
-class AttendanceSummaryResponse(BaseModel):
-    """Aggregated attendance statistics and scan history for an event."""
+class AttendanceListResponse(BaseModel):
+    """Paginated attendance log listing for an event."""
 
     event_id: uuid.UUID
+    total: int
+    limit: int
+    offset: int
+    items: list[AttendanceLogResponse] = Field(default_factory=list)
+
+
+class AttendanceSummaryResponse(BaseModel):
+    """Aggregated attendance statistics for an event."""
+
+    event_id: uuid.UUID
+    total_tickets: int
     total_active_tickets: int
     valid_tickets: int
-    checked_in_count: int
+    used_tickets: int
     cancelled_tickets: int
+    expired_tickets: int
+    checked_in_count: int
     attendance_rate: float
     scan_counts: dict[ScanResult, int] = Field(default_factory=dict)
-    logs: list[AttendanceLogResponse] = Field(default_factory=list)

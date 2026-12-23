@@ -207,7 +207,8 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Club Management** | Implemented | Club CRUD, admin status updates (`PENDING`/`ACTIVE`/`SUSPENDED`), and club manager assignment/deactivation. |
 | **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
 | **Individual Ticket Reservations & QR Signing** | Implemented | Atomic `INDIVIDUAL` event reservations, cancellation with counter integrity, participant ticket listing/retrieval, and HMAC-SHA256 QR token signing with SHA-256 hash storage. |
-| **Dynamic Forms & QR Check-In Scanner** | Not yet implemented | Planned for upcoming development milestones (`POST /check-in`, attendance logs, dynamic registration forms). |
+| **QR Check-In Scanner, Organizers & Attendance** | Implemented | Event organizer permission management (`SCAN_TICKETS`, `VIEW_ATTENDANCE`), atomic single-use QR check-in (`POST /check-in`), paginated attendance logs, and database-aggregated attendance statistics. |
+| **Dynamic Registration Forms** | Not yet implemented | Planned for an upcoming development milestone. |
 | **Hackathon Team Management (Creation, Invitations, Submission, Review & Ticket Issuance)** | Implemented | Team creation, member invitations (hashed single-use tokens), application submission, manager listing/rejection, and atomic acceptance with per-member `Standard` ticket + QR issuance. |
 | **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
 | **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
@@ -360,6 +361,16 @@ Reservation and cancellation transactions acquire PostgreSQL `SELECT ... FOR UPD
 - **`GET /api/v1/events/{event_id}/applications`** — List team applications for an event (`200 OK`, optional `?status=PENDING|ACCEPTED|REJECTED`, owning club manager or university admin only; `401`/`403`/`404`).
 - **`POST /api/v1/applications/{application_id}/accept`** — Atomically accept a `PENDING` application (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`). Locks `Event -> Standard TicketCategory -> TeamApplication -> Team -> TeamMember` (`ORDER BY id ASC`), increments `Event.reserved_seats` and `Standard.reserved_count` by the team's member count, and issues one `VALID` `Standard` ticket (with signed QR token and stored SHA-256 `qr_token_hash`) per accepted member in a single transaction, rolling back completely on any capacity or conflict failure.
 - **`POST /api/v1/applications/{application_id}/reject`** — Reject a `PENDING` application with a non-blank `rejection_reason` (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`/`422`; leaves capacity counters and team/members intact).
+
+### Implemented Event Organizer & QR Attendance Endpoints (`/api/v1`)
+
+- **`GET /api/v1/events/{event_id}/organizers`** — List event organizer assignments and granted permissions (`200 OK`, owning club manager or university admin only).
+- **`POST /api/v1/events/{event_id}/organizers`** — Assign an active organizer with explicit `PermissionCode` grants (`201 Created`, owning club manager or university admin only; `409` on duplicate active assignment).
+- **`PUT /api/v1/events/{event_id}/organizers/{organizer_id}/permissions`** — Replace an active organizer's granted permissions (`200 OK`).
+- **`DELETE /api/v1/events/{event_id}/organizers/{organizer_id}`** — Revoke an organizer assignment (`204 No Content`).
+- **`POST /api/v1/events/{event_id}/check-in`** — Verify an HMAC-signed QR token (`CheckInRequest`), check stored `qr_token_hash`, and atomically transition `VALID -> USED` under a `Ticket` `FOR UPDATE` lock (`200 OK`, `CheckInResponse`; requires `UNIVERSITY_ADMIN`, owning `ClubManager`, or active organizer with `SCAN_TICKETS`; logs every accepted and rejected scan to `attendance_logs` without storing raw QR tokens).
+- **`GET /api/v1/events/{event_id}/attendance`** — List paginated attendance scan logs newest-first (`200 OK`, `AttendanceListResponse`; query params: optional `scan_result`, `limit` `1..200` default `50`, `offset >= 0`; requires `UNIVERSITY_ADMIN`, owning `ClubManager`, or active organizer with `VIEW_ATTENDANCE`; excludes `raw_qr_hash`; `401`/`403`/`404`).
+- **`GET /api/v1/events/{event_id}/attendance/statistics`** — Return database-aggregated event ticket counts (`total_tickets`, `total_active_tickets`, `valid_tickets`, `used_tickets`, `cancelled_tickets`, `expired_tickets`), `checked_in_count`, `attendance_rate` (`checked_in_count / total_active_tickets`, `0.0` when `0`), and `scan_counts` (`200 OK`, `AttendanceSummaryResponse`; requires `VIEW_ATTENDANCE`; `401`/`403`/`404`).
 
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 

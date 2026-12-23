@@ -8,7 +8,12 @@ from app.core.security import InvalidQRTokenError, hash_qr_token, verify_qr_toke
 from app.models.enums import EventStatus, PermissionCode, ScanResult, TicketStatus
 from app.models.identity import User
 from app.repositories.attendance_repository import AttendanceRepository
-from app.schemas.attendance import CheckInResponse
+from app.schemas.attendance import (
+    AttendanceListResponse,
+    AttendanceLogResponse,
+    AttendanceSummaryResponse,
+    CheckInResponse,
+)
 from app.services.authorization_service import AuthorizationError, AuthorizationService
 
 
@@ -221,3 +226,101 @@ class AttendanceService:
         except Exception:
             db.rollback()
             raise
+
+    def list_event_attendance(
+        self,
+        db: Session,
+        *,
+        event_id: uuid.UUID,
+        current_user: User,
+        scan_result: ScanResult | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> AttendanceListResponse:
+        """List paginated attendance logs for an event (requires VIEW_ATTENDANCE)."""
+        event = self.attendance_repository.get_event_by_id(db, event_id)
+        if event is None:
+            raise AttendanceNotFoundError("Event not found.")
+
+        self.authorization_service.ensure_event_organizer_permission(
+            db,
+            user=current_user,
+            event_id=event.id,
+            permission_code=PermissionCode.VIEW_ATTENDANCE,
+        )
+
+        rows, total = self.attendance_repository.list_attendance_logs_by_event(
+            db,
+            event.id,
+            scan_result=scan_result,
+            limit=limit,
+            offset=offset,
+        )
+        items = [
+            AttendanceLogResponse(
+                id=log.id,
+                event_id=log.event_id,
+                ticket_id=log.ticket_id,
+                holder_email=holder_email,
+                checked_in_at=_ensure_utc(checked_in_at),
+                scanned_by_id=log.scanned_by_id,
+                scan_result=log.scan_result,
+                rejection_reason=log.rejection_reason,
+                scanned_at=_ensure_utc(log.scanned_at) or log.scanned_at,
+            )
+            for log, holder_email, checked_in_at in rows
+        ]
+        return AttendanceListResponse(
+            event_id=event.id,
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=items,
+        )
+
+    def get_event_attendance_statistics(
+        self,
+        db: Session,
+        *,
+        event_id: uuid.UUID,
+        current_user: User,
+    ) -> AttendanceSummaryResponse:
+        """Compute database-aggregated ticket and scan statistics for an event."""
+        event = self.attendance_repository.get_event_by_id(db, event_id)
+        if event is None:
+            raise AttendanceNotFoundError("Event not found.")
+
+        self.authorization_service.ensure_event_organizer_permission(
+            db,
+            user=current_user,
+            event_id=event.id,
+            permission_code=PermissionCode.VIEW_ATTENDANCE,
+        )
+
+        status_counts = self.attendance_repository.count_ticket_statuses_for_event(db, event.id)
+        scan_counts = self.attendance_repository.count_scan_results_for_event(db, event.id)
+
+        valid_tickets = status_counts.get(TicketStatus.VALID, 0)
+        used_tickets = status_counts.get(TicketStatus.USED, 0)
+        cancelled_tickets = status_counts.get(TicketStatus.CANCELLED, 0)
+        expired_tickets = status_counts.get(TicketStatus.EXPIRED, 0)
+
+        total_tickets = valid_tickets + used_tickets + cancelled_tickets + expired_tickets
+        total_active_tickets = valid_tickets + used_tickets
+        checked_in_count = used_tickets
+        attendance_rate = (
+            round(checked_in_count / total_active_tickets, 4) if total_active_tickets > 0 else 0.0
+        )
+
+        return AttendanceSummaryResponse(
+            event_id=event.id,
+            total_tickets=total_tickets,
+            total_active_tickets=total_active_tickets,
+            valid_tickets=valid_tickets,
+            used_tickets=used_tickets,
+            cancelled_tickets=cancelled_tickets,
+            expired_tickets=expired_tickets,
+            checked_in_count=checked_in_count,
+            attendance_rate=attendance_rate,
+            scan_counts=scan_counts,
+        )

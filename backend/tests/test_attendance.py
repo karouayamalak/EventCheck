@@ -504,3 +504,227 @@ def test_checkin_invalid_wrong_event_cancelled_expired_and_hash_mismatch(
         assert len(logs) == 7
     finally:
         db.close()
+
+
+def test_list_attendance_authorization_scoping_and_pagination(
+    attendance_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Listing requires VIEW_ATTENDANCE, scopes to event, paginates, and hides raw_qr_hash."""
+    client, testing_session, ids = attendance_env
+
+    # Unauthenticated -> 401
+    assert client.get(f"/api/v1/events/{ids['event_a']}/attendance").status_code == 401
+
+    # Nonexistent event -> 404
+    assert (
+        client.get(
+            f"/api/v1/events/{uuid.uuid4()}/attendance",
+            headers=_auth_headers(ids["admin"]),
+        ).status_code
+        == 404
+    )
+
+    # SCAN_TICKETS-only organizer, cross-club manager, and participant -> 403
+    for uid in (ids["scanner_org"], ids["manager_b"], ids["participant"]):
+        assert (
+            client.get(
+                f"/api/v1/events/{ids['event_a']}/attendance",
+                headers=_auth_headers(uid),
+            ).status_code
+            == 403
+        )
+
+    # Empty attendance returns empty items with total=0
+    empty_resp = client.get(
+        f"/api/v1/events/{ids['event_a']}/attendance",
+        headers=_auth_headers(ids["view_only_org"]),
+    )
+    assert empty_resp.status_code == 200
+    assert empty_resp.json()["total"] == 0
+    assert empty_resp.json()["items"] == []
+
+    # Generate 2 scans on event_a and 1 scan on event_b
+    qr_a = create_qr_token(ids["t_valid"], ids["event_a"])
+    qr_b = create_qr_token(ids["t_other_ev"], ids["event_b"])
+    assert (
+        client.post(
+            f"/api/v1/events/{ids['event_a']}/check-in",
+            json={"qr_token": qr_a},
+            headers=_auth_headers(ids["scanner_org"]),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/events/{ids['event_a']}/check-in",
+            json={"qr_token": "invalid-qr-payload"},
+            headers=_auth_headers(ids["scanner_org"]),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/events/{ids['event_b']}/check-in",
+            json={"qr_token": qr_b},
+            headers=_auth_headers(ids["manager_b"]),
+        ).status_code
+        == 200
+    )
+
+    # VIEW_ATTENDANCE organizer, owning manager_a, and admin see only event_a's 2 logs
+    for uid in (ids["view_only_org"], ids["manager_a"], ids["admin"]):
+        resp = client.get(
+            f"/api/v1/events/{ids['event_a']}/attendance",
+            headers=_auth_headers(uid),
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["event_id"] == str(ids["event_a"])
+        assert body["total"] == 2
+        assert len(body["items"]) == 2
+        assert "raw_qr_hash" not in str(body)
+
+    # Pagination: limit=1, offset=0 then offset=1 returns distinct logs newest-first
+    page1 = client.get(
+        f"/api/v1/events/{ids['event_a']}/attendance?limit=1&offset=0",
+        headers=_auth_headers(ids["manager_a"]),
+    ).json()
+    page2 = client.get(
+        f"/api/v1/events/{ids['event_a']}/attendance?limit=1&offset=1",
+        headers=_auth_headers(ids["manager_a"]),
+    ).json()
+    assert page1["total"] == 2
+    assert len(page1["items"]) == 1
+    assert len(page2["items"]) == 1
+    assert page1["items"][0]["id"] != page2["items"][0]["id"]
+
+    # Filtering by scan_result=ACCEPTED returns only the accepted log with holder_email
+    accepted_only = client.get(
+        f"/api/v1/events/{ids['event_a']}/attendance?scan_result=ACCEPTED",
+        headers=_auth_headers(ids["admin"]),
+    ).json()
+    assert accepted_only["total"] == 1
+    assert accepted_only["items"][0]["holder_email"] == "attendee@estin.dz"
+    assert accepted_only["items"][0]["checked_in_at"] is not None
+
+
+def test_attendance_statistics_counts_rate_and_zero_ticket_event(
+    attendance_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Statistics return accurate status counts, rate, zero-ticket safety, and authz."""
+    client, testing_session, ids = attendance_env
+
+    # Authorization checks
+    assert client.get(f"/api/v1/events/{ids['event_a']}/attendance/statistics").status_code == 401
+    assert (
+        client.get(
+            f"/api/v1/events/{ids['event_a']}/attendance/statistics",
+            headers=_auth_headers(ids["scanner_org"]),
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/events/{ids['event_a']}/attendance/statistics",
+            headers=_auth_headers(ids["manager_b"]),
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/events/{uuid.uuid4()}/attendance/statistics",
+            headers=_auth_headers(ids["admin"]),
+        ).status_code
+        == 404
+    )
+
+    # Add 1 more VALID, 1 CANCELLED, 1 EXPIRED ticket to event_a; check in t_valid
+    db = testing_session()
+    try:
+        t2_id = uuid.uuid4()
+        t3_id = uuid.uuid4()
+        t4_id = uuid.uuid4()
+        db.add_all(
+            [
+                Ticket(
+                    id=t2_id,
+                    event_id=ids["event_a"],
+                    category_id=ids["cat_a"],
+                    participant_id=None,
+                    holder_email="valid2@estin.dz",
+                    qr_token_hash=hash_qr_token(create_qr_token(t2_id, ids["event_a"])),
+                    status=TicketStatus.VALID,
+                ),
+                Ticket(
+                    id=t3_id,
+                    event_id=ids["event_a"],
+                    category_id=ids["cat_a"],
+                    participant_id=None,
+                    holder_email="cancelled@estin.dz",
+                    qr_token_hash=hash_qr_token(create_qr_token(t3_id, ids["event_a"])),
+                    status=TicketStatus.CANCELLED,
+                    cancelled_at=datetime.now(UTC),
+                ),
+                Ticket(
+                    id=t4_id,
+                    event_id=ids["event_a"],
+                    category_id=ids["cat_a"],
+                    participant_id=None,
+                    holder_email="expired@estin.dz",
+                    qr_token_hash=hash_qr_token(create_qr_token(t4_id, ids["event_a"])),
+                    status=TicketStatus.EXPIRED,
+                ),
+            ]
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    # Check in t_valid (1 USED out of 2 active VALID+USED tickets -> 0.5 rate)
+    assert (
+        client.post(
+            f"/api/v1/events/{ids['event_a']}/check-in",
+            json={"qr_token": create_qr_token(ids["t_valid"], ids["event_a"])},
+            headers=_auth_headers(ids["scanner_org"]),
+        ).status_code
+        == 200
+    )
+
+    stats = client.get(
+        f"/api/v1/events/{ids['event_a']}/attendance/statistics",
+        headers=_auth_headers(ids["view_only_org"]),
+    )
+    assert stats.status_code == 200
+    body = stats.json()
+    assert body["total_tickets"] == 4
+    assert body["total_active_tickets"] == 2
+    assert body["valid_tickets"] == 1
+    assert body["used_tickets"] == 1
+    assert body["cancelled_tickets"] == 1
+    assert body["expired_tickets"] == 1
+    assert body["checked_in_count"] == 1
+    assert body["attendance_rate"] == 0.5
+    assert body["scan_counts"][ScanResult.ACCEPTED] == 1
+
+    # Zero-ticket event -> no division by zero, attendance_rate == 0.0
+    db = testing_session()
+    try:
+        ev_row = db.get(Event, ids["event_b"])
+        assert ev_row is not None
+        t_b = db.get(Ticket, ids["t_other_ev"])
+        assert t_b is not None
+        db.delete(t_b)
+        db.commit()
+    finally:
+        db.close()
+
+    zero_stats = client.get(
+        f"/api/v1/events/{ids['event_b']}/attendance/statistics",
+        headers=_auth_headers(ids["manager_b"]),
+    )
+    assert zero_stats.status_code == 200
+    zbody = zero_stats.json()
+    assert zbody["total_tickets"] == 0
+    assert zbody["total_active_tickets"] == 0
+    assert zbody["checked_in_count"] == 0
+    assert zbody["attendance_rate"] == 0.0

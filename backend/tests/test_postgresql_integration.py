@@ -1539,3 +1539,86 @@ def test_pg_concurrent_service_qr_checkin(
     assert status_val == "USED"
     assert checked_in_at is not None
     assert log_count == 2
+
+
+def test_pg_attendance_listing_and_statistics(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Verify PostgreSQL SQL pagination, outerjoin, and GROUP BY statistics."""
+    from app.core.security import create_qr_token, hash_qr_token
+    from app.models.enums import ClubRole, ScanResult
+    from app.models.identity import ClubMembership
+    from app.services.attendance_service import AttendanceService
+
+    user, club, ev, cat = _seed_pg_event(pg_session, capacity=10, quota=10)
+    mgr = User(
+        platform_role_id=user.platform_role_id,
+        email=f"stats_mgr_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Stats Manager",
+    )
+    pg_session.add(mgr)
+    pg_session.flush()
+    pg_session.add(
+        ClubMembership(club_id=club.id, user_id=mgr.id, role=ClubRole.MANAGER, is_active=True)
+    )
+
+    t1_id = uuid.uuid4()
+    t2_id = uuid.uuid4()
+    t1_qr = create_qr_token(t1_id, ev.id)
+    pg_session.add_all(
+        [
+            Ticket(
+                id=t1_id,
+                event_id=ev.id,
+                category_id=cat.id,
+                participant_id=user.id,
+                holder_email=user.email,
+                qr_token_hash=hash_qr_token(t1_qr),
+                status=TicketStatus.VALID,
+            ),
+            Ticket(
+                id=t2_id,
+                event_id=ev.id,
+                category_id=cat.id,
+                participant_id=None,
+                holder_email=f"other_{uuid.uuid4().hex[:6]}@estin.dz",
+                qr_token_hash=hash_qr_token(create_qr_token(t2_id, ev.id)),
+                status=TicketStatus.CANCELLED,
+                cancelled_at=datetime.now(UTC),
+            ),
+        ]
+    )
+    pg_session.commit()
+
+    service = AttendanceService()
+    service.check_in_ticket(pg_session, event_id=ev.id, qr_token=t1_qr, scanner=mgr)
+    service.check_in_ticket(pg_session, event_id=ev.id, qr_token=t1_qr, scanner=mgr)
+
+    listing = service.list_event_attendance(
+        pg_session,
+        event_id=ev.id,
+        current_user=mgr,
+        limit=1,
+        offset=0,
+    )
+    assert listing.total == 2
+    assert len(listing.items) == 1
+    assert listing.items[0].scan_result == ScanResult.ALREADY_USED
+    assert listing.items[0].holder_email == user.email.lower()
+    assert listing.items[0].checked_in_at is not None
+
+    stats = service.get_event_attendance_statistics(
+        pg_session,
+        event_id=ev.id,
+        current_user=mgr,
+    )
+    assert stats.total_tickets == 2
+    assert stats.total_active_tickets == 1
+    assert stats.used_tickets == 1
+    assert stats.cancelled_tickets == 1
+    assert stats.checked_in_count == 1
+    assert stats.attendance_rate == 1.0
+    assert stats.scan_counts[ScanResult.ACCEPTED] == 1
+    assert stats.scan_counts[ScanResult.ALREADY_USED] == 1

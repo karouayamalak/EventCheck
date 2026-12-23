@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -70,13 +71,26 @@ class AttendanceRepository:
         event_id: uuid.UUID,
         *,
         scan_result: ScanResult | None = None,
-    ) -> list[AttendanceLog]:
-        """List attendance logs for an event ordered newest first."""
-        stmt = select(AttendanceLog).where(AttendanceLog.event_id == event_id)
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[tuple[AttendanceLog, str | None, datetime | None]], int]:
+        """List paginated attendance logs with ticket holder email and check-in timestamp."""
+        base_filter = [AttendanceLog.event_id == event_id]
         if scan_result is not None:
-            stmt = stmt.where(AttendanceLog.scan_result == scan_result)
-        stmt = stmt.order_by(AttendanceLog.scanned_at.desc())
-        return list(db.scalars(stmt).all())
+            base_filter.append(AttendanceLog.scan_result == scan_result)
+
+        total = db.scalar(select(func.count(AttendanceLog.id)).where(*base_filter)) or 0
+
+        stmt = (
+            select(AttendanceLog, Ticket.holder_email, Ticket.checked_in_at)
+            .outerjoin(Ticket, Ticket.id == AttendanceLog.ticket_id)
+            .where(*base_filter)
+            .order_by(AttendanceLog.scanned_at.desc(), AttendanceLog.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        rows = list(db.execute(stmt).all())
+        return [(row[0], row[1], row[2]) for row in rows], total
 
     def count_ticket_statuses_for_event(
         self,

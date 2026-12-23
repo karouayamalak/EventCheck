@@ -13,17 +13,17 @@ import { NewsSection } from './components/NewsSection';
 import { ContactSection } from './components/ContactSection';
 import { FooterSection } from './components/FooterSection';
 import { ClubPage } from './components/ClubPage';
+import { AuthPage } from './components/AuthPage';
+import { ProtectedView } from './components/ProtectedView';
+import { AccountPage } from './components/AccountPage';
+import { parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
 
-function getClubSlugFromHash() {
-  const hash = window.location.hash || '';
-  const m = hash.match(/^#club\/([a-z0-9-]+)$/i);
-  return m ? m[1].toLowerCase() : null;
-}
-
 export function App() {
-  const [activeClubSlug, setActiveClubSlug] = useState(() => getClubSlugFromHash());
+  const [route, setRoute] = useState(() => parseHashRoute(window.location.hash));
+  const activeClubSlug = route.view === 'club' ? route.clubSlug : null;
+  const isLandingView = route.view === 'landing';
   const [loaded, setLoaded] = useState(false);
   const [headerClipped, setHeaderClipped] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
@@ -50,26 +50,33 @@ export function App() {
   const contactRef = useRef(null);
   const footerRef = useRef(null);
 
-  // Sync browser back/forward navigation with #club/:slug
+  // Sync browser back/forward navigation with hash routes
   useEffect(() => {
     const onHashChange = () => {
-      setActiveClubSlug(getClubSlugFromHash());
+      setRoute(parseHashRoute(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const openClubPage = useCallback((slug) => {
-    window.location.hash = `#club/${slug}`;
-    setActiveClubSlug(slug);
+  const navigateToHash = useCallback((nextHash) => {
+    window.location.hash = nextHash;
+    setRoute(parseHashRoute(nextHash));
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
+  const openClubPage = useCallback(
+    (slug) => {
+      navigateToHash(`#club/${slug}`);
+    },
+    [navigateToHash]
+  );
+
   const backToLanding = useCallback(() => {
-    if (window.location.hash.startsWith('#club/')) {
+    if (window.location.hash) {
       window.history.pushState('', document.title, window.location.pathname + window.location.search);
     }
-    setActiveClubSlug(null);
+    setRoute({ view: 'landing', clubSlug: null, redirectTo: null });
     setDocInverted(false);
     setHeaderClipped(false);
     setHeaderHidden(false);
@@ -78,7 +85,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (activeClubSlug) return;
+    if (!isLandingView) return;
 
     const lenis = new Lenis({
       lerp: 0.09,
@@ -98,20 +105,20 @@ export function App() {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, [activeClubSlug]);
+  }, [isLandingView]);
 
   useEffect(() => {
-    if (!lenisRef.current || activeClubSlug) return;
+    if (!lenisRef.current || !isLandingView) return;
     if (!loaded) {
       lenisRef.current.stop();
     } else {
       lenisRef.current.start();
       ScrollTrigger.refresh();
     }
-  }, [loaded, activeClubSlug]);
+  }, [loaded, isLandingView]);
 
   useEffect(() => {
-    if (activeClubSlug) return;
+    if (!isLandingView) return;
 
     const mm = gsap.matchMedia();
 
@@ -361,7 +368,7 @@ export function App() {
       mm.revert();
       ctx.revert();
     };
-  }, [activeClubSlug]);
+  }, [isLandingView]);
 
   useEffect(() => {
     if (aboutRef.current) {
@@ -369,15 +376,45 @@ export function App() {
     }
   }, [sectionInverted]);
 
-  const handleNavigate = useCallback((selector) => {
-    const target = document.querySelector(selector);
-    if (!target) return;
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(target, { duration: 1.1 });
-    } else {
-      target.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, []);
+  const handleNavigate = useCallback(
+    (selector) => {
+      if (selector === '#login' || selector === '#register' || selector === '#account') {
+        navigateToHash(selector);
+        return;
+      }
+      const target = document.querySelector(selector);
+      if (!target) return;
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(target, { duration: 1.1 });
+      } else {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    },
+    [navigateToHash]
+  );
+
+  if (route.view === 'login' || route.view === 'register') {
+    return (
+      <AuthPage
+        mode={route.view}
+        redirectTo={route.redirectTo}
+        onNavigateHash={navigateToHash}
+        onBackHome={backToLanding}
+      />
+    );
+  }
+
+  if (route.view === 'account') {
+    return (
+      <ProtectedView
+        returnHash="#account"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <AccountPage onBackHome={backToLanding} onOpenClub={openClubPage} />
+      </ProtectedView>
+    );
+  }
 
   if (activeClubSlug) {
     return (

@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  buildLoginHash,
+  isAuthView,
+  isProtectedView,
+  parseHashRoute,
+  resolvePostAuthHash,
+  sanitizeReturnHash,
+} from './hashRoutes.js';
+
+test('parseHashRoute preserves landing and club hash routes', () => {
+  assert.deepEqual(parseHashRoute(''), { view: 'landing', clubSlug: null, redirectTo: null });
+  assert.deepEqual(parseHashRoute('#section-schedule'), {
+    view: 'landing',
+    clubSlug: null,
+    redirectTo: null,
+  });
+  assert.deepEqual(parseHashRoute('#club/ByteCraft'), {
+    view: 'club',
+    clubSlug: 'bytecraft',
+    redirectTo: null,
+  });
+});
+
+test('parseHashRoute parses #login, #register, and #account with sanitized next hash', () => {
+  assert.deepEqual(parseHashRoute('#login'), {
+    view: 'login',
+    clubSlug: null,
+    redirectTo: null,
+  });
+  assert.deepEqual(parseHashRoute('#login?next=%23account'), {
+    view: 'login',
+    clubSlug: null,
+    redirectTo: '#account',
+  });
+  assert.deepEqual(parseHashRoute('#register?next=%23club%2Fnexus'), {
+    view: 'register',
+    clubSlug: null,
+    redirectTo: '#club/nexus',
+  });
+  assert.deepEqual(parseHashRoute('#account'), {
+    view: 'account',
+    clubSlug: null,
+    redirectTo: null,
+  });
+});
+
+test('sanitizeReturnHash blocks unsafe URLs and auth-page loops', () => {
+  assert.equal(sanitizeReturnHash('https://evil.example'), null);
+  assert.equal(sanitizeReturnHash('#login'), null);
+  assert.equal(sanitizeReturnHash('#register'), null);
+  assert.equal(sanitizeReturnHash('#unknown-route'), null);
+  assert.equal(sanitizeReturnHash('#account'), '#account');
+  assert.equal(sanitizeReturnHash('#club/soai'), '#club/soai');
+});
+
+test('buildLoginHash, route predicates, and resolvePostAuthHash behave consistently', () => {
+  assert.equal(buildLoginHash('#account'), '#login?next=%23account');
+  assert.equal(buildLoginHash('https://evil.example'), '#login');
+  assert.equal(isProtectedView('account'), true);
+  assert.equal(isProtectedView('club'), false);
+  assert.equal(isAuthView('login'), true);
+  assert.equal(isAuthView('register'), true);
+  assert.equal(resolvePostAuthHash('#club/ldc'), '#club/ldc');
+  assert.equal(resolvePostAuthHash(null), '#account');
+});

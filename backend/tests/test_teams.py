@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.models  # noqa: F401
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, hash_invitation_token, hash_password
 from app.db.base import Base
 from app.db.seed import DEFAULT_USER_ROLE_CODE, seed_initial_data
 from app.db.session import get_db
@@ -363,4 +363,312 @@ def test_create_team_rejects_blank_names_and_unauthenticated_requests(
             headers=_auth_headers(ids["u1"]),
         ).status_code
         == 422
+    )
+
+
+def test_add_and_remove_team_members_and_cascade(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Leader can add/remove members up to max size; removal cascades invitations."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+    other_headers = _auth_headers(ids["u2"])
+
+    team_resp = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Byte Builders"},
+        headers=leader_headers,
+    )
+    assert team_resp.status_code == 201
+    team_id = team_resp.json()["id"]
+    leader_member_id = team_resp.json()["members"][0]["id"]
+
+    # Non-leader cannot add a member
+    r_unauth = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Member A", "email": "a@estin.dz"},
+        headers=other_headers,
+    )
+    assert r_unauth.status_code == 403
+
+    # Add member 2 (normalized email, NOT_SENT, user_id is None)
+    r_m2 = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "  Member Two ", "email": "  LEADER2@ESTIN.DZ "},
+        headers=leader_headers,
+    )
+    assert r_m2.status_code == 201
+    m2 = r_m2.json()
+    assert m2["email"] == "leader2@estin.dz"
+    assert m2["user_id"] is None
+    assert m2["invitation_status"] == InvitationStatus.NOT_SENT
+
+    # Duplicate email in same team rejected
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"full_name": "Dup", "email": "leader2@estin.dz"},
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Add members 3 & 4 (event maximum_team_size = 4)
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"full_name": "Member Three", "email": "m3@estin.dz"},
+            headers=leader_headers,
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"full_name": "Member Four", "email": "m4@estin.dz"},
+            headers=leader_headers,
+        ).status_code
+        == 201
+    )
+
+    # 5th member exceeds maximum_team_size=4
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"full_name": "Member Five", "email": "m5@estin.dz"},
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Leader cannot be removed
+    assert (
+        client.delete(
+            f"/api/v1/teams/{team_id}/members/{leader_member_id}",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Send invitation to m2, then remove m2 -> invitation cascades
+    inv_resp = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2['id']}/invitations",
+        json={},
+        headers=leader_headers,
+    )
+    assert inv_resp.status_code == 201
+
+    del_resp = client.delete(
+        f"/api/v1/teams/{team_id}/members/{m2['id']}",
+        headers=leader_headers,
+    )
+    assert del_resp.status_code == 204
+
+    db = testing_session()
+    try:
+        assert db.scalar(select(func.count(TeamInvitation.id))) == 0
+        assert db.scalar(select(func.count(Ticket.id))) == 0
+    finally:
+        db.close()
+
+
+def test_invitation_lifecycle_accept_decline_reinvite_and_expiry(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Invitations support single-use accept/decline, re-invite invalidation, and expiry."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+    u2_headers = _auth_headers(ids["u2"])
+
+    team_id = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Invite Squad"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Leader Two", "email": "leader2@estin.dz"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    # Create first invitation, then re-invite -> first token must be invalidated
+    inv1 = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={"expires_in_hours": 24},
+        headers=leader_headers,
+    )
+    assert inv1.status_code == 201
+    token1 = inv1.json()["invitation_token"]
+    assert "token_hash" not in inv1.json()
+
+    inv2 = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={"expires_in_hours": 48},
+        headers=leader_headers,
+    )
+    assert inv2.status_code == 201
+    token2 = inv2.json()["invitation_token"]
+    assert token1 != token2
+
+    # Stored hash matches token2
+    db = testing_session()
+    try:
+        stored_hashes = {row.token_hash for row in db.scalars(select(TeamInvitation)).all()}
+        assert hash_invitation_token(token2) in stored_hashes
+    finally:
+        db.close()
+
+    # Old token1 rejected
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token1},
+            headers=u2_headers,
+        ).status_code
+        == 409
+    )
+
+    # Wrong user email rejected with 403
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token2},
+            headers=leader_headers,
+        ).status_code
+        == 403
+    )
+
+    # Decline token2 -> DECLINED, user_id remains None, token2 cannot be reused
+    dec = client.post(
+        "/api/v1/team-invitations/decline",
+        json={"token": token2},
+        headers=u2_headers,
+    )
+    assert dec.status_code == 200
+    assert dec.json()["invitation_status"] == InvitationStatus.DECLINED
+    assert dec.json()["user_id"] is None
+
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token2},
+            headers=u2_headers,
+        ).status_code
+        == 409
+    )
+
+    # Re-invite and test expiration
+    inv3 = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={"expires_in_hours": 1},
+        headers=leader_headers,
+    )
+    token3 = inv3.json()["invitation_token"]
+
+    db = testing_session()
+    try:
+        inv_row = db.scalar(
+            select(TeamInvitation).where(TeamInvitation.token_hash == hash_invitation_token(token3))
+        )
+        assert inv_row is not None
+        inv_row.expires_at = datetime.now(UTC) - timedelta(minutes=5)
+        db.commit()
+    finally:
+        db.close()
+
+    exp_resp = client.post(
+        "/api/v1/team-invitations/accept",
+        json={"token": token3},
+        headers=u2_headers,
+    )
+    assert exp_resp.status_code == 409
+
+    # Re-invite and accept successfully -> ACCEPTED, user_id linked, visible in /teams/me
+    inv4 = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={},
+        headers=leader_headers,
+    )
+    token4 = inv4.json()["invitation_token"]
+    acc = client.post(
+        "/api/v1/team-invitations/accept",
+        json={"token": token4},
+        headers=u2_headers,
+    )
+    assert acc.status_code == 200
+    assert acc.json()["invitation_status"] == InvitationStatus.ACCEPTED
+    assert acc.json()["user_id"] == str(ids["u2"])
+
+    # Accepted member sees team in /teams/me and /teams/{team_id}
+    my_teams = client.get("/api/v1/teams/me", headers=u2_headers)
+    assert my_teams.status_code == 200
+    assert len(my_teams.json()) == 1
+    assert client.get(f"/api/v1/teams/{team_id}", headers=u2_headers).status_code == 200
+
+    # Reusing accepted token4 fails
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token4},
+            headers=u2_headers,
+        ).status_code
+        == 409
+    )
+
+
+def test_membership_mutations_blocked_after_application_submission(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Adding, removing, and inviting members are blocked once TeamApplication exists."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+
+    team_id = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Locked Squad"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Member Two", "email": "leader2@estin.dz"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    # Insert a PENDING TeamApplication directly to simulate submitted state
+    db = testing_session()
+    try:
+        db.add(
+            TeamApplication(
+                event_id=ids["ev_team_open"],
+                team_id=uuid.UUID(team_id),
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"full_name": "Late Member", "email": "late@estin.dz"},
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+    assert (
+        client.delete(
+            f"/api/v1/teams/{team_id}/members/{m2_id}",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+            json={},
+            headers=leader_headers,
+        ).status_code
+        == 409
     )

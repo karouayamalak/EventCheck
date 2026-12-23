@@ -22,9 +22,18 @@ class TeamRepository:
     # Event & Category locking helpers
     # ------------------------------------------------------------------
 
+    def get_event_by_id(self, db: Session, event_id: uuid.UUID) -> Event | None:
+        """Fetch an Event by primary key."""
+        return db.scalar(select(Event).where(Event.id == event_id))
+
     def get_event_for_update(self, db: Session, event_id: uuid.UUID) -> Event | None:
         """Lock and fetch an Event row using SELECT ... FOR UPDATE."""
-        stmt = select(Event).where(Event.id == event_id).with_for_update()
+        stmt = (
+            select(Event)
+            .where(Event.id == event_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return db.scalar(stmt)
 
     def get_standard_category_for_update(
@@ -77,7 +86,12 @@ class TeamRepository:
 
     def get_team_by_id_for_update(self, db: Session, team_id: uuid.UUID) -> Team | None:
         """Lock and fetch a Team row using SELECT ... FOR UPDATE."""
-        stmt = select(Team).where(Team.id == team_id).with_for_update()
+        stmt = (
+            select(Team)
+            .where(Team.id == team_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return db.scalar(stmt)
 
     def get_team_by_event_and_name(
@@ -110,6 +124,17 @@ class TeamRepository:
             select(Team)
             .options(selectinload(Team.members), joinedload(Team.application))
             .where(Team.leader_user_id == leader_user_id)
+            .order_by(Team.created_at.desc())
+        )
+        return list(db.scalars(stmt).unique().all())
+
+    def list_teams_for_user(self, db: Session, user_id: uuid.UUID) -> list[Team]:
+        """List all teams where the user is leader or a linked member, newest first."""
+        stmt = (
+            select(Team)
+            .outerjoin(TeamMember, TeamMember.team_id == Team.id)
+            .options(selectinload(Team.members), joinedload(Team.application))
+            .where(or_(Team.leader_user_id == user_id, TeamMember.user_id == user_id))
             .order_by(Team.created_at.desc())
         )
         return list(db.scalars(stmt).unique().all())
@@ -151,7 +176,12 @@ class TeamRepository:
 
     def get_member_by_id_for_update(self, db: Session, member_id: uuid.UUID) -> TeamMember | None:
         """Lock and fetch a TeamMember row using SELECT ... FOR UPDATE."""
-        stmt = select(TeamMember).where(TeamMember.id == member_id).with_for_update()
+        stmt = (
+            select(TeamMember)
+            .where(TeamMember.id == member_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return db.scalar(stmt)
 
     def get_member_by_team_and_email(
@@ -264,6 +294,15 @@ class TeamRepository:
         db.refresh(invitation)
         return invitation
 
+    def get_invitation_by_token_hash(
+        self,
+        db: Session,
+        token_hash: str,
+    ) -> TeamInvitation | None:
+        """Fetch a TeamInvitation by its SHA-256 token hash without locking."""
+        stmt = select(TeamInvitation).where(TeamInvitation.token_hash == token_hash)
+        return db.scalar(stmt)
+
     def get_invitation_by_token_hash_for_update(
         self,
         db: Session,
@@ -271,7 +310,10 @@ class TeamRepository:
     ) -> TeamInvitation | None:
         """Lock and fetch a TeamInvitation by its SHA-256 token hash."""
         stmt = (
-            select(TeamInvitation).where(TeamInvitation.token_hash == token_hash).with_for_update()
+            select(TeamInvitation)
+            .where(TeamInvitation.token_hash == token_hash)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return db.scalar(stmt)
 
@@ -287,6 +329,22 @@ class TeamRepository:
             .order_by(TeamInvitation.created_at.desc())
         )
         return db.scalar(stmt)
+
+    def invalidate_unused_invitations_for_member(
+        self,
+        db: Session,
+        *,
+        team_member_id: uuid.UUID,
+        used_at: datetime,
+    ) -> None:
+        """Mark all prior unused invitations for a member as consumed."""
+        stmt = select(TeamInvitation).where(
+            TeamInvitation.team_member_id == team_member_id,
+            TeamInvitation.used_at.is_(None),
+        )
+        for invitation in db.scalars(stmt).all():
+            invitation.used_at = used_at
+        db.flush()
 
     # ------------------------------------------------------------------
     # TeamApplication CRUD & queries
@@ -324,7 +382,12 @@ class TeamRepository:
         application_id: uuid.UUID,
     ) -> TeamApplication | None:
         """Lock and fetch a TeamApplication row using SELECT ... FOR UPDATE."""
-        stmt = select(TeamApplication).where(TeamApplication.id == application_id).with_for_update()
+        stmt = (
+            select(TeamApplication)
+            .where(TeamApplication.id == application_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return db.scalar(stmt)
 
     def get_application_by_team_id(

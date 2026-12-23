@@ -1,9 +1,10 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import generate_invitation_token, hash_invitation_token
 from app.models.enums import (
     EventStatus,
     InvitationStatus,
@@ -11,9 +12,18 @@ from app.models.enums import (
     RegistrationType,
     TeamMemberRole,
 )
+from app.models.events import Event
 from app.models.identity import User
 from app.repositories.team_repository import TeamRepository
-from app.schemas.team import TeamCreateRequest, TeamResponse
+from app.schemas.team import (
+    TeamCreateRequest,
+    TeamInvitationCreatedResponse,
+    TeamInvitationCreateRequest,
+    TeamMemberAddRequest,
+    TeamMemberResponse,
+    TeamResponse,
+)
+from app.services.authorization_service import AuthorizationError, AuthorizationService
 
 
 class TeamNotFoundError(Exception):
@@ -33,8 +43,59 @@ def _ensure_utc(dt: datetime) -> datetime:
 class TeamService:
     """Business logic for hackathon team creation, membership, invitations, and applications."""
 
-    def __init__(self, team_repository: TeamRepository | None = None) -> None:
+    def __init__(
+        self,
+        team_repository: TeamRepository | None = None,
+        authorization_service: AuthorizationService | None = None,
+    ) -> None:
         self.team_repository = team_repository or TeamRepository()
+        self.authorization_service = authorization_service or AuthorizationService()
+
+    def _validate_team_event_open(self, event: Event, now: datetime) -> None:
+        if event.registration_type != RegistrationType.TEAM:
+            raise TeamConflictError("Teams can only be created for events with TEAM registration.")
+        if event.status != EventStatus.PUBLISHED:
+            raise TeamConflictError("Event is not published.")
+        if event.registration_status != RegistrationStatus.OPEN:
+            raise TeamConflictError("Registration for this event is closed.")
+        if event.registration_deadline is not None and now > _ensure_utc(
+            event.registration_deadline
+        ):
+            raise TeamConflictError("The registration deadline has passed.")
+        if now >= _ensure_utc(event.ends_at):
+            raise TeamConflictError("This event has already ended.")
+
+    def list_my_teams(self, db: Session, *, current_user: User) -> list[TeamResponse]:
+        """List all teams where the authenticated user is leader or a linked member."""
+        teams = self.team_repository.list_teams_for_user(db, current_user.id)
+        return [TeamResponse.model_validate(t) for t in teams]
+
+    def get_team(
+        self,
+        db: Session,
+        *,
+        team_id: uuid.UUID,
+        current_user: User,
+    ) -> TeamResponse:
+        """Retrieve a team if the user is a linked member, leader, club manager, or admin."""
+        team = self.team_repository.get_team_by_id(db, team_id)
+        if team is None:
+            raise TeamNotFoundError("Team not found.")
+
+        is_participant = team.leader_user_id == current_user.id or any(
+            m.user_id == current_user.id for m in team.members
+        )
+        if not is_participant:
+            event = self.team_repository.get_event_by_id(db, team.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+            self.authorization_service.ensure_club_manager(
+                db,
+                user=current_user,
+                club_id=event.club_id,
+            )
+
+        return TeamResponse.model_validate(team)
 
     def create_team(
         self,
@@ -51,20 +112,7 @@ class TeamService:
             if event is None:
                 raise TeamNotFoundError("Event not found.")
 
-            if event.registration_type != RegistrationType.TEAM:
-                raise TeamConflictError(
-                    "Teams can only be created for events with TEAM registration."
-                )
-            if event.status != EventStatus.PUBLISHED:
-                raise TeamConflictError("Event is not published.")
-            if event.registration_status != RegistrationStatus.OPEN:
-                raise TeamConflictError("Registration for this event is closed.")
-            if event.registration_deadline is not None and now > _ensure_utc(
-                event.registration_deadline
-            ):
-                raise TeamConflictError("The registration deadline has passed.")
-            if now >= _ensure_utc(event.ends_at):
-                raise TeamConflictError("This event has already ended.")
+            self._validate_team_event_open(event, now)
 
             existing_name = self.team_repository.get_team_by_event_and_name(
                 db,
@@ -124,3 +172,377 @@ class TeamService:
         if loaded is None:
             raise RuntimeError("Newly created team could not be reloaded.")
         return TeamResponse.model_validate(loaded)
+
+    def add_member(
+        self,
+        db: Session,
+        *,
+        team_id: uuid.UUID,
+        payload: TeamMemberAddRequest,
+        current_user: User,
+    ) -> TeamMemberResponse:
+        """Add a non-leader member to a team before application submission."""
+        now = datetime.now(UTC)
+        team_meta = self.team_repository.get_team_by_id(db, team_id)
+        if team_meta is None:
+            raise TeamNotFoundError("Team not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, team_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            if team.leader_user_id != current_user.id:
+                raise AuthorizationError("Only the team leader can add team members.")
+
+            if self.team_repository.get_application_by_team_id(db, team.id) is not None:
+                raise TeamConflictError(
+                    "Team membership cannot be modified after application submission."
+                )
+
+            self._validate_team_event_open(event, now)
+
+            members = self.team_repository.list_members_by_team_for_update(db, team.id)
+            if event.maximum_team_size is not None and len(members) + 1 > event.maximum_team_size:
+                raise TeamConflictError("Team has reached the maximum allowed size.")
+
+            normalized_email = payload.email.strip().lower()
+            if (
+                self.team_repository.get_member_by_team_and_email(
+                    db,
+                    team_id=team.id,
+                    email=normalized_email,
+                )
+                is not None
+            ):
+                raise TeamConflictError("A member with this email already belongs to the team.")
+
+            if (
+                self.team_repository.find_conflicting_event_member(
+                    db,
+                    event_id=event.id,
+                    email=normalized_email,
+                    exclude_team_id=team.id,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "This person already belongs to another active or pending team for this event."
+                )
+
+            if (
+                self.team_repository.find_active_ticket_for_event_identity(
+                    db,
+                    event_id=event.id,
+                    email=normalized_email,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "This person already holds an active ticket for this event."
+                )
+
+            member = self.team_repository.add_member(
+                db,
+                team_id=team.id,
+                event_id=event.id,
+                full_name=payload.full_name,
+                email=normalized_email,
+                role=TeamMemberRole.MEMBER,
+                user_id=None,
+                invitation_status=InvitationStatus.NOT_SENT,
+            )
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise TeamConflictError(
+                "Unable to add team member due to a database uniqueness or integrity conflict."
+            ) from exc
+
+        return TeamMemberResponse.model_validate(member)
+
+    def remove_member(
+        self,
+        db: Session,
+        *,
+        team_id: uuid.UUID,
+        member_id: uuid.UUID,
+        current_user: User,
+    ) -> None:
+        """Remove a non-leader member (and cascade invitations) before submission."""
+        team_meta = self.team_repository.get_team_by_id(db, team_id)
+        if team_meta is None:
+            raise TeamNotFoundError("Team not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, team_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            member = self.team_repository.get_member_by_id_for_update(db, member_id)
+            if member is None or member.team_id != team.id:
+                raise TeamNotFoundError("Team member not found.")
+
+            if team.leader_user_id != current_user.id:
+                raise AuthorizationError("Only the team leader can remove team members.")
+
+            if self.team_repository.get_application_by_team_id(db, team.id) is not None:
+                raise TeamConflictError(
+                    "Team membership cannot be modified after application submission."
+                )
+
+            if member.role == TeamMemberRole.LEADER:
+                raise TeamConflictError("The team leader cannot be removed.")
+
+            self.team_repository.delete_member(db, member)
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+
+    def create_invitation(
+        self,
+        db: Session,
+        *,
+        team_id: uuid.UUID,
+        member_id: uuid.UUID,
+        payload: TeamInvitationCreateRequest,
+        current_user: User,
+    ) -> TeamInvitationCreatedResponse:
+        """Create a single-use invitation token for a non-leader member."""
+        now = datetime.now(UTC)
+        team_meta = self.team_repository.get_team_by_id(db, team_id)
+        if team_meta is None:
+            raise TeamNotFoundError("Team not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, team_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            member = self.team_repository.get_member_by_id_for_update(db, member_id)
+            if member is None or member.team_id != team.id:
+                raise TeamNotFoundError("Team member not found.")
+
+            if team.leader_user_id != current_user.id:
+                raise AuthorizationError("Only the team leader can send invitations.")
+
+            if self.team_repository.get_application_by_team_id(db, team.id) is not None:
+                raise TeamConflictError("Invitations cannot be sent after application submission.")
+
+            self._validate_team_event_open(event, now)
+
+            if member.role == TeamMemberRole.LEADER:
+                raise TeamConflictError("The team leader does not require an invitation.")
+
+            if member.invitation_status == InvitationStatus.ACCEPTED:
+                raise TeamConflictError("This team member has already accepted an invitation.")
+
+            if (
+                self.team_repository.find_conflicting_event_member(
+                    db,
+                    event_id=event.id,
+                    email=member.email,
+                    user_id=member.user_id,
+                    exclude_team_id=team.id,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "This member already belongs to another active or pending team for this event."
+                )
+
+            if (
+                self.team_repository.find_active_ticket_for_event_identity(
+                    db,
+                    event_id=event.id,
+                    email=member.email,
+                    user_id=member.user_id,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "This member already holds an active ticket for this event."
+                )
+
+            self.team_repository.invalidate_unused_invitations_for_member(
+                db,
+                team_member_id=member.id,
+                used_at=now,
+            )
+
+            raw_token = generate_invitation_token()
+            token_hash = hash_invitation_token(raw_token)
+            expires_at = now + timedelta(hours=payload.expires_in_hours)
+
+            invitation = self.team_repository.create_invitation(
+                db,
+                team_member_id=member.id,
+                token_hash=token_hash,
+                invited_email=member.email,
+                expires_at=expires_at,
+            )
+            member.invitation_status = InvitationStatus.PENDING
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+
+        return TeamInvitationCreatedResponse(
+            id=invitation.id,
+            team_member_id=invitation.team_member_id,
+            invited_email=invitation.invited_email,
+            expires_at=invitation.expires_at,
+            used_at=invitation.used_at,
+            created_at=invitation.created_at,
+            invitation_token=raw_token,
+        )
+
+    def accept_invitation(
+        self,
+        db: Session,
+        *,
+        token: str,
+        current_user: User,
+    ) -> TeamMemberResponse:
+        """Accept a single-use team invitation and link the authenticated account."""
+        return self._respond_to_invitation(
+            db,
+            token=token,
+            current_user=current_user,
+            accept=True,
+        )
+
+    def decline_invitation(
+        self,
+        db: Session,
+        *,
+        token: str,
+        current_user: User,
+    ) -> TeamMemberResponse:
+        """Decline a single-use team invitation without linking the user."""
+        return self._respond_to_invitation(
+            db,
+            token=token,
+            current_user=current_user,
+            accept=False,
+        )
+
+    def _respond_to_invitation(
+        self,
+        db: Session,
+        *,
+        token: str,
+        current_user: User,
+        accept: bool,
+    ) -> TeamMemberResponse:
+        now = datetime.now(UTC)
+        token_hash = hash_invitation_token(token)
+        inv_meta = self.team_repository.get_invitation_by_token_hash(db, token_hash)
+        if inv_meta is None:
+            raise TeamNotFoundError("Invitation not found.")
+
+        member_meta = self.team_repository.get_member_by_id(db, inv_meta.team_member_id)
+        if member_meta is None:
+            raise TeamNotFoundError("Team member not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, member_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, member_meta.team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            member = self.team_repository.get_member_by_id_for_update(db, member_meta.id)
+            if member is None:
+                raise TeamNotFoundError("Team member not found.")
+
+            invitation = self.team_repository.get_invitation_by_token_hash_for_update(
+                db, token_hash
+            )
+            if invitation is None:
+                raise TeamNotFoundError("Invitation not found.")
+
+            if current_user.email.strip().lower() != invitation.invited_email.strip().lower():
+                raise AuthorizationError(
+                    "You must sign in with the invited email address to respond."
+                )
+
+            if invitation.used_at is not None:
+                raise TeamConflictError("This invitation has already been used.")
+
+            if _ensure_utc(invitation.expires_at) <= now:
+                if member.invitation_status == InvitationStatus.PENDING:
+                    member.invitation_status = InvitationStatus.EXPIRED
+                    db.commit()
+                raise TeamConflictError("This invitation has expired.")
+
+            if self.team_repository.get_application_by_team_id(db, team.id) is not None:
+                raise TeamConflictError(
+                    "Invitations cannot be responded to after application submission."
+                )
+
+            if accept:
+                if member.invitation_status == InvitationStatus.ACCEPTED:
+                    raise TeamConflictError("This invitation has already been accepted.")
+
+                if (
+                    self.team_repository.find_conflicting_event_member(
+                        db,
+                        event_id=event.id,
+                        email=current_user.email,
+                        user_id=current_user.id,
+                        exclude_team_id=team.id,
+                    )
+                    is not None
+                ):
+                    raise TeamConflictError(
+                        "You already belong to another active or pending team for this event."
+                    )
+
+                if (
+                    self.team_repository.find_active_ticket_for_event_identity(
+                        db,
+                        event_id=event.id,
+                        email=current_user.email,
+                        user_id=current_user.id,
+                    )
+                    is not None
+                ):
+                    raise TeamConflictError("You already hold an active ticket for this event.")
+
+                member.user_id = current_user.id
+                member.invitation_status = InvitationStatus.ACCEPTED
+                invitation.used_at = now
+            else:
+                member.invitation_status = InvitationStatus.DECLINED
+                invitation.used_at = now
+
+            db.commit()
+            db.refresh(member)
+        except TeamConflictError:
+            # If we committed EXPIRED above, rollback is a harmless no-op; otherwise rolls back.
+            db.rollback()
+            raise
+        except (TeamNotFoundError, AuthorizationError):
+            db.rollback()
+            raise
+
+        return TeamMemberResponse.model_validate(member)

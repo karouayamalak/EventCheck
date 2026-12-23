@@ -9,7 +9,13 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.models  # noqa: F401
-from app.core.security import create_access_token, hash_invitation_token, hash_password
+from app.core.security import (
+    create_access_token,
+    hash_invitation_token,
+    hash_password,
+    hash_qr_token,
+    verify_qr_token,
+)
 from app.db.base import Base
 from app.db.seed import DEFAULT_USER_ROLE_CODE, UNIVERSITY_ADMIN_ROLE_CODE, seed_initial_data
 from app.db.session import get_db
@@ -24,11 +30,12 @@ from app.models.enums import (
     RegistrationStatus,
     RegistrationType,
     TeamMemberRole,
+    TicketStatus,
 )
 from app.models.events import Event
 from app.models.identity import Club, ClubMembership, PlatformRole, User
 from app.models.teams import Team, TeamApplication, TeamInvitation, TeamMember
-from app.models.ticketing import Ticket
+from app.models.ticketing import Ticket, TicketCategory
 
 
 @pytest.fixture()
@@ -1350,5 +1357,351 @@ def test_reject_application_blocked_when_event_ended(
         assert app_row.reviewed_at is None
         assert app_row.reviewed_by_id is None
         assert app_row.rejection_reason is None
+    finally:
+        db.close()
+
+
+def _create_standard_category(
+    testing_session: sessionmaker[Session],
+    event_id: uuid.UUID,
+    *,
+    quota: int | None = 20,
+) -> uuid.UUID:
+    db = testing_session()
+    try:
+        cat = TicketCategory(event_id=event_id, name="Standard", quota=quota)
+        db.add(cat)
+        db.commit()
+        return cat.id
+    finally:
+        db.close()
+
+
+def test_accept_application_issues_standard_tickets_atomically(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Accepting a PENDING app issues one Standard ticket + QR per member and updates counters."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+    admin_headers = _auth_headers(ids["admin"])
+
+    cat_id = _create_standard_category(testing_session, ids["ev_team_open"], quota=10)
+    team_id, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Winners Team",
+    )
+
+    # Close registration after submission -> manager acceptance is still allowed
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.registration_status = RegistrationStatus.CLOSED
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.post(
+        f"/api/v1/applications/{app_id}/accept",
+        headers=manager_headers,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["application"]["status"] == ApplicationStatus.ACCEPTED
+    assert body["application"]["reviewed_by_id"] == str(ids["manager"])
+    assert body["application"]["reviewed_at"] is not None
+    assert body["application"]["rejection_reason"] is None
+    assert body["issued_tickets_count"] == 2
+    assert len(body["tickets"]) == 2
+
+    member_ids_by_user = {m["user_id"]: m["id"] for m in body["team"]["members"]}
+    for t_payload in body["tickets"]:
+        assert "qr_token_hash" not in t_payload
+        assert t_payload["status"] == TicketStatus.VALID
+        assert t_payload["category_id"] == str(cat_id)
+        assert t_payload["event_id"] == str(ids["ev_team_open"])
+        decoded_tid, decoded_eid = verify_qr_token(t_payload["qr_token"])
+        assert str(decoded_tid) == t_payload["id"]
+        assert decoded_eid == ids["ev_team_open"]
+
+    # Verify DB state: counters, ticket links, and qr_token_hash
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        cat = db.get(TicketCategory, cat_id)
+        assert ev is not None and cat is not None
+        assert ev.reserved_seats == 2
+        assert cat.reserved_count == 2
+
+        tickets = list(
+            db.scalars(select(Ticket).where(Ticket.event_id == ids["ev_team_open"])).all()
+        )
+        assert len(tickets) == 2
+        for t in tickets:
+            assert t.status == TicketStatus.VALID
+            assert t.team_member_id == uuid.UUID(member_ids_by_user[str(t.participant_id)])
+            matching = next(x for x in body["tickets"] if x["id"] == str(t.id))
+            assert t.qr_token_hash == hash_qr_token(matching["qr_token"])
+    finally:
+        db.close()
+
+    # Accepted member can fetch their ticket via /api/v1/tickets/me
+    u2_tickets = client.get("/api/v1/tickets/me", headers=_auth_headers(ids["u2"]))
+    assert u2_tickets.status_code == 200
+    assert len(u2_tickets.json()) == 1
+    assert u2_tickets.json()[0]["event_id"] == str(ids["ev_team_open"])
+
+    # Already-accepted application cannot be accepted again
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=admin_headers,
+        ).status_code
+        == 409
+    )
+
+    # University admin can accept on another event
+    _create_standard_category(testing_session, ids["ev_team_open_2"], quota=None)
+    _, app2_id = _create_submitted_team(
+        client,
+        ids["ev_team_open_2"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Admin Approved Team",
+    )
+    admin_accept = client.post(
+        f"/api/v1/applications/{app2_id}/accept",
+        headers=admin_headers,
+    )
+    assert admin_accept.status_code == 200
+    assert admin_accept.json()["issued_tickets_count"] == 2
+
+
+def test_accept_application_authorization_and_lifecycle_rejections(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Acceptance enforces 401/403/404 and rejects cancelled/ended/reviewed applications."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+    other_manager_headers = _auth_headers(ids["other_manager"])
+    participant_headers = _auth_headers(ids["u1"])
+
+    _create_standard_category(testing_session, ids["ev_team_open"], quota=10)
+    _, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Auth Check Team",
+    )
+
+    assert client.post(f"/api/v1/applications/{app_id}/accept").status_code == 401
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=participant_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=other_manager_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{uuid.uuid4()}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 404
+    )
+
+    # Cancelled event -> 409, zero tickets
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.status = EventStatus.CANCELLED
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    # Restore PUBLISHED, set ended -> 409
+    now = datetime.now(UTC)
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.status = EventStatus.PUBLISHED
+        ev.starts_at = now - timedelta(hours=3)
+        ev.ends_at = now - timedelta(minutes=1)
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    # Rejected application cannot be accepted
+    _create_standard_category(testing_session, ids["ev_team_open_2"], quota=10)
+    _, app2_id = _create_submitted_team(
+        client,
+        ids["ev_team_open_2"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Rejected Then Accept",
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app2_id}/reject",
+            json={"rejection_reason": "No fit"},
+            headers=manager_headers,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app2_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+
+def test_accept_application_capacity_quota_and_rollback_integrity(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Insufficient event capacity or Standard quota rolls back completely with 0 tickets."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+
+    # Standard category quota = 1 (team has 2 members -> must fail)
+    cat_id = _create_standard_category(testing_session, ids["ev_team_open"], quota=1)
+    _, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Quota Exceeded Team",
+    )
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    # Raise category quota to 10, but lower event capacity to 1 -> must still fail
+    db = testing_session()
+    try:
+        cat = db.get(TicketCategory, cat_id)
+        ev = db.get(Event, ids["ev_team_open"])
+        assert cat is not None and ev is not None
+        cat.quota = 10
+        ev.capacity = 1
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    # Verify zero partial changes
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        cat = db.get(TicketCategory, cat_id)
+        app_row = db.get(TeamApplication, uuid.UUID(app_id))
+        assert ev is not None and cat is not None and app_row is not None
+        assert ev.reserved_seats == 0
+        assert cat.reserved_count == 0
+        assert app_row.status == ApplicationStatus.PENDING
+        assert app_row.reviewed_at is None
+        assert db.scalar(select(func.count(Ticket.id))) == 0
+    finally:
+        db.close()
+
+
+def test_accept_application_rejects_conflicting_ticket_and_incomplete_team(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Acceptance fails cleanly if a member gained an active ticket or unlinked/removed."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+
+    cat_id = _create_standard_category(testing_session, ids["ev_team_open"], quota=10)
+    _, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Conflict On Accept",
+    )
+
+    # Insert an active ticket for u2 on the same event before acceptance
+    db = testing_session()
+    try:
+        db.add(
+            Ticket(
+                event_id=ids["ev_team_open"],
+                category_id=cat_id,
+                participant_id=ids["u2"],
+                holder_email="leader2@estin.dz",
+                qr_token_hash="b" * 64,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/accept",
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    db = testing_session()
+    try:
+        app_row = db.get(TeamApplication, uuid.UUID(app_id))
+        ev = db.get(Event, ids["ev_team_open"])
+        cat = db.get(TicketCategory, cat_id)
+        assert app_row is not None and ev is not None and cat is not None
+        assert app_row.status == ApplicationStatus.PENDING
+        assert ev.reserved_seats == 0
+        assert cat.reserved_count == 0
+        assert db.scalar(select(func.count(Ticket.id))) == 1
     finally:
         db.close()

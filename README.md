@@ -208,7 +208,7 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
 | **Individual Ticket Reservations & QR Signing** | Implemented | Atomic `INDIVIDUAL` event reservations, cancellation with counter integrity, participant ticket listing/retrieval, and HMAC-SHA256 QR token signing with SHA-256 hash storage. |
 | **Dynamic Forms & QR Check-In Scanner** | Not yet implemented | Planned for upcoming development milestones (`POST /check-in`, attendance logs, dynamic registration forms). |
-| **Hackathon Team Management (Creation, Invitations, Submission & Rejection)** | Implemented | Team creation, member invitations (hashed single-use tokens), application submission, manager listing, and rejection. Manager approval & atomic Standard ticket issuance are planned for Phase C3. |
+| **Hackathon Team Management (Creation, Invitations, Submission, Review & Ticket Issuance)** | Implemented | Team creation, member invitations (hashed single-use tokens), application submission, manager listing/rejection, and atomic acceptance with per-member `Standard` ticket + QR issuance. |
 | **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
 | **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
 | **Public Application Deployment** | Not yet completed | Deployment architecture and hosting choices are documented for a later milestone. |
@@ -358,7 +358,8 @@ Reservation and cancellation transactions acquire PostgreSQL `SELECT ... FOR UPD
 - **`POST /api/v1/team-invitations/accept`** / **`POST /api/v1/team-invitations/decline`** — Accept or decline an invitation using the matching authenticated email (`200 OK`; `401`/`403`/`404`/`409`).
 - **`POST /api/v1/teams/{team_id}/submit`** — Submit a complete team application (`201 Created`, leader only; validates team size bounds and all members `ACCEPTED`; `PENDING` applications consume zero capacity).
 - **`GET /api/v1/events/{event_id}/applications`** — List team applications for an event (`200 OK`, optional `?status=PENDING|ACCEPTED|REJECTED`, owning club manager or university admin only; `401`/`403`/`404`).
-- **`POST /api/v1/applications/{application_id}/reject`** — Reject a `PENDING` application with a non-blank `rejection_reason` (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`/`422`; leaves capacity counters and team/members intact). Application acceptance and atomic Standard ticket issuance are planned for Phase C3.
+- **`POST /api/v1/applications/{application_id}/accept`** — Atomically accept a `PENDING` application (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`). Locks `Event -> Standard TicketCategory -> TeamApplication -> Team -> TeamMember` (`ORDER BY id ASC`), increments `Event.reserved_seats` and `Standard.reserved_count` by the team's member count, and issues one `VALID` `Standard` ticket (with signed QR token and stored SHA-256 `qr_token_hash`) per accepted member in a single transaction, rolling back completely on any capacity or conflict failure.
+- **`POST /api/v1/applications/{application_id}/reject`** — Reject a `PENDING` application with a non-blank `rejection_reason` (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`/`422`; leaves capacity counters and team/members intact).
 
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 

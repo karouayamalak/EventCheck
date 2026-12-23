@@ -10,7 +10,7 @@
 
 Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event entrances, EventCheck is designed around **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
 
-> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations), Milestone 2 (Authentication, JWT & RBAC Foundation), and Milestone 3 (Club, Event Lifecycle & Ticket Category Management) implemented.
+> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations), Milestone 2 (Authentication, JWT & RBAC Foundation), Milestone 3 (Club, Event Lifecycle & Ticket Category Management), and Milestone 4 (Individual Ticket Reservations & QR Token Security) implemented.
 >
 > The workflows and architecture described in this README represent the intended platform design unless explicitly marked as implemented in the current implementation-status section.
 >
@@ -205,7 +205,8 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Backend CI** | Implemented | `.github/workflows/backend-ci.yml` runs Ruff, Black, and pytest. |
 | **Club Management** | Implemented | Club CRUD, admin status updates (`PENDING`/`ACTIVE`/`SUSPENDED`), and club manager assignment/deactivation. |
 | **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
-| **Dynamic Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming development milestones. |
+| **Individual Ticket Reservations & QR Signing** | Implemented | Atomic `INDIVIDUAL` event reservations, cancellation with counter integrity, participant ticket listing/retrieval, and HMAC-SHA256 QR token signing with SHA-256 hash storage. |
+| **Dynamic Forms & QR Check-In Scanner** | Not yet implemented | Planned for upcoming development milestones (`POST /check-in`, attendance logs, dynamic registration forms). |
 | **Hackathon Team Applications & Invitations** | Not yet implemented | Planned for upcoming development milestones. |
 | **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
 | **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
@@ -242,9 +243,9 @@ Main configuration variables include:
 - **Application:** `APP_NAME`, `APP_ENV`, `DEBUG`, `API_V1_PREFIX`, `CORS_ORIGINS`
 - **Database:** `DATABASE_URL` (`postgresql+psycopg://...`)
 - **Testing:** Optional `TEST_DATABASE_URL` for an isolated PostgreSQL integration-test database
-- **Security:** `JWT_SECRET_KEY`, `JWT_ALGORITHM` (default `HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (default `60`)
+- **Security:** `JWT_SECRET_KEY`, `JWT_ALGORITHM` (default `HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (default `60`), `QR_HMAC_SECRET_KEY`
 
-In production, the JWT secret must be a sufficiently strong random value. The application rejects insecure placeholder or short secrets.
+In production, both `JWT_SECRET_KEY` and `QR_HMAC_SECRET_KEY` must be sufficiently strong random values (at least 32 characters). The application rejects insecure placeholder or short secrets.
 
 ### Local Setup & Running the Backend
 
@@ -319,6 +320,32 @@ Available endpoints:
 - **`POST /api/v1/events/{event_id}/categories`** — Create a ticket category (`quota > 0` or `null` for unlimited) under a parent `Event` `FOR UPDATE` lock; enforces case-insensitive uniqueness and ensures active finite quotas do not exceed `Event.capacity`.
 - **`PATCH /api/v1/events/{event_id}/categories/{category_id}`** — Update category name, quota, or `is_active`; prevents reducing quota below `reserved_count`, deactivating the last active category while registration is `OPEN`, or renaming/deactivating the `TEAM` `Standard` category.
 
+### Implemented Ticket Reservation Endpoints & QR Security (`/api/v1`)
+
+- **`POST /api/v1/events/{event_id}/tickets`** — Reserve a free individual ticket (`201 Created`, requires `Authorization: Bearer <token>`). Returns `TicketWithQRResponse` containing the signed `qr_token` (never `qr_token_hash`).
+  - **Reservation business rules:**
+    - Rejects `TEAM` events (`409 Conflict`; teams use the future team application workflow).
+    - Requires the event to be `PUBLISHED` with `registration_status=OPEN`, before `registration_deadline` (if set), and before `ends_at`.
+    - Requires the selected `TicketCategory` to belong to the event and have `is_active=True`.
+    - Enforces at most one active (`VALID` or `USED`) ticket per participant per event (`409 Conflict` on duplicate).
+    - Enforces both overall `Event.capacity` and `TicketCategory.quota` (when non-null).
+- **`GET /api/v1/tickets/me`** — List the authenticated participant's tickets (`200 OK`, returns `list[TicketWithQRResponse]` with event and category summaries, ordered newest first).
+- **`GET /api/v1/tickets/{ticket_id}`** — Retrieve a single ticket (`200 OK`, returns `TicketWithQRResponse`). Enforces participant ownership (`403 Forbidden` for other users, `404 Not Found` if missing).
+- **`POST /api/v1/tickets/{ticket_id}/cancel`** — Cancel a `VALID` ticket (`200 OK`, returns `TicketCancelResponse` with `status=CANCELLED` and `cancelled_at`).
+  - **Cancellation business rules:**
+    - Enforces participant ownership (`403 Forbidden` for other users).
+    - Only `VALID` tickets can be cancelled (`409 Conflict` if `USED` or already `CANCELLED`).
+    - Must occur strictly before `Event.starts_at` (`409 Conflict` once the event has started).
+    - Verifies `Event.reserved_seats > 0` and `TicketCategory.reserved_count > 0` before decrementing; rolls back with `500 Internal Server Error` if counters are inconsistent rather than clamping to zero.
+
+**Transaction Locking & Capacity Concurrency:**
+Reservation and cancellation transactions acquire PostgreSQL `SELECT ... FOR UPDATE` row locks in a consistent order — **`Event -> TicketCategory -> Ticket`** — to prevent deadlocks, lost updates, and overbooking across concurrent requests.
+
+**QR Token Signing & Hash Storage Architecture:**
+- Signed QR tokens use the deterministic format `v1.<ticket_id>.<event_id>.<hmac_hex>`, where `<hmac_hex>` is an HMAC-SHA256 signature over `v1.<ticket_id>.<event_id>` using `QR_HMAC_SECRET_KEY`.
+- Signature verification validates format, UUIDs, and uses constant-time comparison (`hmac.compare_digest`).
+- PostgreSQL stores **only the SHA-256 hex digest** of the full signed token in `Ticket.qr_token_hash` (never the raw token or HMAC secret). Because the token is deterministic per `(ticket_id, event_id)` and `QR_HMAC_SECRET_KEY`, the authenticated owner can re-obtain their `qr_token` on `GET /api/v1/tickets/me` and `GET /api/v1/tickets/{ticket_id}`, while a database read leak cannot forge or reconstruct valid QR payloads.
+
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 
 The current authorization foundation provides:
@@ -336,6 +363,12 @@ From the backend directory, with the virtual environment activated:
 ruff check app tests
 black --check app tests
 pytest -v
+
+# Run ticket reservation & integrity tests specifically
+pytest -v tests/test_tickets.py tests/test_ticket_cancellation_integrity.py
+
+# Run PostgreSQL integration & concurrency tests (requires isolated TEST_DATABASE_URL in .env)
+pytest -v tests/test_postgresql_integration.py
 ```
 
 **PostgreSQL Integration Tests:** `tests/test_postgresql_integration.py` uses `TEST_DATABASE_URL` to connect to an isolated PostgreSQL test database. It must not point to the development database configured through `DATABASE_URL`. These tests skip automatically when the dedicated test database configuration is unavailable, such as in the current GitHub Actions workflow.

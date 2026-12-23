@@ -1,0 +1,900 @@
+/* =========================================================================
+   LDC by ESTIN — Bespoke White Editorial Road-Trip Club Page
+   ========================================================================= */
+
+.ldc-page {
+  min-height: 100vh;
+  background-color: #ffffff;
+  color: #0f2b3a;
+  font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: clip;
+  position: relative;
+}
+
+.ldc-display {
+  font-family: 'Anton', 'Antonio', Impact, sans-serif;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  line-height: 0.94;
+}
+
+.ldc-mono {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ldc-container {
+  width: min(1160px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+/* Sticky Top Navigation Bar */
+.ldc-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid #e6ebf0;
+}
+
+.ldc-topbar-inner {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.ldc-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1.5px solid #d7e0e8;
+  background: #ffffff;
+  color: #0f2b3a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+
+.ldc-pill-btn:hover {
+  border-color: #0f2b3a;
+  background: #f6f9fc;
+}
+
+.ldc-pill-btn--primary {
+  background: #0f2b3a;
+  color: #f2ca27;
+  border-color: #0f2b3a;
+}
+
+.ldc-pill-btn--primary:hover {
+  background: #173c50;
+  color: #ffe054;
+}
+
+.ldc-pill-btn--yellow {
+  background: #f2ca27;
+  color: #0f2b3a;
+  border-color: #0f2b3a;
+}
+
+.ldc-pill-btn--yellow:hover {
+  background: #f7d646;
+}
+
+/* Club Switcher Strip */
+.ldc-switcher {
+  border-bottom: 1px solid #eef2f5;
+  background: #fafcfd;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ldc-switcher-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  width: max-content;
+  min-width: 100%;
+}
+
+.ldc-switch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #dce4eb;
+  background: #ffffff;
+  color: #0f2b3a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.ldc-switch-chip:hover {
+  border-color: #0f2b3a;
+}
+
+.ldc-switch-chip.is-active {
+  background: #0f2b3a;
+  color: #f2ca27;
+  border-color: #0f2b3a;
+}
+
+/* Centered Facebook / Instagram Style Profile Header */
+.ldc-profile-section {
+  padding: 20px 0 36px;
+  border-bottom: 1px solid #e6ebf0;
+  background: #ffffff;
+}
+
+.ldc-cover {
+  position: relative;
+  height: clamp(190px, 28vw, 310px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #dceefa 0%, #edf6fc 62%, #ffffff 100%);
+  border: 1.5px solid #dce6ee;
+}
+
+.ldc-cover-cloud-left {
+  position: absolute;
+  top: 14px;
+  left: 4%;
+  width: clamp(140px, 22vw, 290px);
+  opacity: 0.92;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ldc-cover-cloud-right {
+  position: absolute;
+  top: 22px;
+  right: 5%;
+  width: clamp(120px, 18vw, 240px);
+  opacity: 0.85;
+  transform: scaleX(-1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ldc-cover-mountain {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(320px, 56vw, 680px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ldc-cover-tag {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cddae5;
+  color: #0f2b3a;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 3;
+}
+
+.ldc-profile-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: -72px;
+  position: relative;
+  z-index: 5;
+  padding: 0 16px;
+}
+
+.ldc-avatar-ring {
+  width: 144px;
+  height: 144px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 5px solid #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 43, 58, 0.12), 0 0 0 1.5px #d7e1e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.ldc-avatar-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ldc-profile-name {
+  font-size: clamp(32px, 4.6vw, 52px);
+  color: #0f2b3a;
+  margin: 0;
+}
+
+.ldc-profile-handle {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4f6b7c;
+}
+
+.ldc-profile-bio {
+  margin-top: 12px;
+  max-width: 580px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #344e5e;
+}
+
+.ldc-profile-stats {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 28px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  border: 1px solid #e3e9ef;
+  background: #fafcfd;
+}
+
+.ldc-stat-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  color: #4c6676;
+}
+
+.ldc-stat-item strong {
+  color: #0f2b3a;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.ldc-profile-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Winding Road Journey Section */
+.ldc-journey-section {
+  position: relative;
+  padding: 64px 0 36px;
+  background-color: #ffffff;
+}
+
+.ldc-section-heading {
+  text-align: center;
+  max-width: 600px;
+  margin: 0 auto 48px;
+}
+
+.ldc-section-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff7d6;
+  border: 1px solid #e7c947;
+  color: #0f2b3a;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.ldc-section-title {
+  font-size: clamp(32px, 4.4vw, 54px);
+  color: #0f2b3a;
+  margin: 0;
+}
+
+.ldc-section-sub {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #4c6676;
+}
+
+/* Road Stage (contains SVG winding road + bus + alternating grounded stop cards) */
+.ldc-road-stage {
+  position: relative;
+  width: 100%;
+  min-height: 1760px;
+  margin: 0 auto;
+}
+
+.ldc-road-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ldc-bus-actor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 96px;
+  height: auto;
+  z-index: 12;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform;
+  filter: drop-shadow(0 6px 10px rgba(15, 43, 58, 0.24));
+}
+
+.ldc-bus-fallback {
+  width: 92px;
+  height: 52px;
+  display: block;
+}
+
+/* Road Stop Pin Anchored Directly on Path */
+.ldc-stop-pin {
+  position: absolute;
+  width: 40px;
+  height: auto;
+  transform: translate(-50%, -88%);
+  z-index: 8;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(15, 43, 58, 0.2));
+}
+
+/* Structured Stop Cards placed firmly beside the road */
+.ldc-stops-layer {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 88px;
+  padding: 56px 0 96px;
+}
+
+.ldc-stop-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 48px;
+}
+
+.ldc-stop-row.is-left .ldc-stop-card {
+  grid-column: 1 / 2;
+  justify-self: end;
+}
+
+.ldc-stop-row.is-right .ldc-stop-card {
+  grid-column: 2 / 3;
+  justify-self: start;
+}
+
+.ldc-stop-card {
+  width: 100%;
+  max-width: 460px;
+  background: #ffffff;
+  border: 1.5px solid #d5dfe7;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(15, 43, 58, 0.06);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.ldc-stop-card:hover {
+  transform: translateY(-3px);
+  border-color: #0f2b3a;
+  box-shadow: 0 18px 36px rgba(15, 43, 58, 0.1);
+}
+
+.ldc-stop-visual {
+  position: relative;
+  background: #f5f9fc;
+  border-bottom: 1px solid #e4ebf1;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 112px;
+}
+
+.ldc-stop-visual--warm {
+  background: #fdf8ee;
+  border-bottom-color: #efe3c8;
+}
+
+.ldc-stop-visual--sage {
+  background: #f3f9f2;
+  border-bottom-color: #dceadc;
+}
+
+.ldc-stop-visual--slate {
+  background: #f4f6f9;
+  border-bottom-color: #dfe5ec;
+}
+
+.ldc-stop-sticker {
+  height: 76px;
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.ldc-stop-sticker--lg {
+  height: 92px;
+}
+
+.ldc-ball-tray {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ldc-ball-item {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e1e8ee;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ldc-ball-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ldc-stop-body {
+  padding: 20px 22px 22px;
+}
+
+.ldc-stop-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ldc-stop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #c94a1e;
+}
+
+.ldc-stop-year {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5b7485;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f2f6f9;
+}
+
+.ldc-stop-title {
+  font-size: 24px;
+  color: #0f2b3a;
+  margin: 0 0 8px;
+}
+
+.ldc-stop-desc {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #466171;
+  margin: 0 0 14px;
+}
+
+.ldc-stop-list {
+  display: grid;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px dashed #dce4eb;
+}
+
+.ldc-stop-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #0f2b3a;
+  font-weight: 600;
+}
+
+.ldc-stop-list-item span:last-child {
+  font-size: 12px;
+  font-weight: 500;
+  color: #607988;
+  white-space: nowrap;
+}
+
+/* Bus Arrival Station Divider */
+.ldc-station-banner {
+  position: relative;
+  z-index: 10;
+  max-width: 540px;
+  margin: 0 auto 36px;
+  padding: 14px 24px;
+  border-radius: 999px;
+  background: #0f2b3a;
+  color: #ffffff;
+  border: 2px solid #0f2b3a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(15, 43, 58, 0.14);
+}
+
+/* Upcoming Events Section */
+.ldc-events-section {
+  padding: 40px 0 72px;
+  background: #fafcfd;
+  border-top: 1px solid #e6ebf0;
+  border-bottom: 1px solid #e6ebf0;
+}
+
+.ldc-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
+.ldc-filter-pill {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1.5px solid #d5dfe7;
+  background: #ffffff;
+  color: #0f2b3a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ldc-filter-pill.is-active {
+  background: #0f2b3a;
+  color: #f2ca27;
+  border-color: #0f2b3a;
+}
+
+.ldc-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 20px;
+}
+
+.ldc-event-card {
+  background: #ffffff;
+  border: 1.5px solid #d5dfe7;
+  border-radius: 18px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ldc-event-card:hover {
+  border-color: #0f2b3a;
+  box-shadow: 0 12px 28px rgba(15, 43, 58, 0.08);
+}
+
+.ldc-event-card.is-past {
+  opacity: 0.72;
+  background: #f8fafc;
+}
+
+.ldc-event-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ldc-event-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fff7d6;
+  border: 1px solid #e7c947;
+  color: #0f2b3a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ldc-event-mode-chip {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4f6b7c;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+
+.ldc-event-title {
+  font-size: 24px;
+  color: #0f2b3a;
+  margin: 0 0 8px;
+}
+
+.ldc-event-desc {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #4b6575;
+  margin: 0 0 14px;
+}
+
+.ldc-event-meta {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #344e5e;
+}
+
+.ldc-event-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ldc-forecast-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #e1e8ee;
+}
+
+.ldc-forecast-day {
+  flex: 1 0 56px;
+  padding: 7px 6px;
+  border-radius: 10px;
+  background: #f4f9fd;
+  border: 1px solid #dce8f2;
+  text-align: center;
+  font-size: 11px;
+}
+
+.ldc-forecast-day strong {
+  display: block;
+  font-size: 13px;
+  color: #0f2b3a;
+  margin: 2px 0;
+}
+
+.ldc-seat-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #e9eff4;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.ldc-seat-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #6fa666;
+}
+
+/* Gallery Placeholder Section */
+.ldc-gallery-section {
+  padding: 72px 0 80px;
+  background: #ffffff;
+}
+
+.ldc-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 16px;
+}
+
+.ldc-gallery-slot {
+  position: relative;
+  border-radius: 16px;
+  border: 1.5px dashed #c8d6e2;
+  background: #f8fbfd;
+  padding: 20px;
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.ldc-gallery-slot:hover {
+  border-color: #0f2b3a;
+  background: #f1f7fc;
+}
+
+.ldc-gallery-slot.span-6 {
+  grid-column: span 6;
+}
+
+.ldc-gallery-slot.span-4 {
+  grid-column: span 4;
+}
+
+.ldc-gallery-slot.span-8 {
+  grid-column: span 8;
+}
+
+.ldc-gallery-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #d5e0e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4f6b7c;
+}
+
+.ldc-gallery-slot-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f2b3a;
+}
+
+.ldc-gallery-slot-meta {
+  font-size: 12px;
+  color: #607988;
+}
+
+.ldc-gallery-slot-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #0f2b3a;
+  background: #ffffff;
+  border: 1px solid #dce5ed;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+/* Footer */
+.ldc-footer {
+  border-top: 1px solid #e6ebf0;
+  background: #fafcfd;
+  padding: 36px 0;
+}
+
+.ldc-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Modal */
+.ldc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 43, 58, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ldc-modal {
+  width: min(520px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 22px;
+  border: 1.5px solid #0f2b3a;
+  padding: 26px;
+  box-shadow: 0 28px 60px rgba(15, 43, 58, 0.25);
+  color: #0f2b3a;
+}
+
+.ldc-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1.5px solid #cdd9e3;
+  background: #ffffff;
+  color: #0f2b3a;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ldc-input:focus {
+  border-color: #0f2b3a;
+}
+
+/* Responsive Mobile Reflow */
+@media (max-width: 860px) {
+  .ldc-road-stage {
+    min-height: 1580px;
+  }
+
+  .ldc-stops-layer {
+    gap: 44px;
+    padding: 36px 0 64px 52px;
+  }
+
+  .ldc-stop-row {
+    grid-template-columns: 1fr;
+  }
+
+  .ldc-stop-row.is-left .ldc-stop-card,
+  .ldc-stop-row.is-right .ldc-stop-card {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    max-width: 100%;
+  }
+
+  .ldc-bus-actor {
+    width: 68px;
+  }
+
+  .ldc-gallery-slot.span-6,
+  .ldc-gallery-slot.span-4,
+  .ldc-gallery-slot.span-8 {
+    grid-column: span 12;
+    min-height: 170px;
+  }
+
+  .ldc-profile-stats {
+    border-radius: 18px;
+    gap: 8px 18px;
+  }
+}

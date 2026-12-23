@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     )
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=10080)
+    qr_hmac_secret_key: str = Field(
+        default="dev-insecure-qr-hmac-secret-change-in-production",
+        repr=False,
+    )
 
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
@@ -62,17 +66,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
-        """Fail safely if production configuration uses an insecure JWT secret."""
+        """Fail safely if production configuration uses an insecure JWT or QR HMAC secret."""
         if self.app_env.strip().lower() == "production":
-            secret = self.jwt_secret_key.strip()
-            if (
-                not secret
-                or any(secret.startswith(prefix) for prefix in _INSECURE_SECRET_PREFIXES)
-                or len(secret) < 32
+            for name, value in (
+                ("JWT_SECRET_KEY", self.jwt_secret_key),
+                ("QR_HMAC_SECRET_KEY", self.qr_hmac_secret_key),
             ):
-                raise ValueError(
-                    "JWT_SECRET_KEY must be a strong secret (>= 32 chars) in production."
-                )
+                secret = value.strip()
+                if (
+                    not secret
+                    or any(secret.startswith(prefix) for prefix in _INSECURE_SECRET_PREFIXES)
+                    or len(secret) < 32
+                ):
+                    raise ValueError(f"{name} must be a strong secret (>= 32 chars) in production.")
         return self
 
 

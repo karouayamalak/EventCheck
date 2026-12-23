@@ -208,7 +208,7 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
 | **Individual Ticket Reservations & QR Signing** | Implemented | Atomic `INDIVIDUAL` event reservations, cancellation with counter integrity, participant ticket listing/retrieval, and HMAC-SHA256 QR token signing with SHA-256 hash storage. |
 | **Dynamic Forms & QR Check-In Scanner** | Not yet implemented | Planned for upcoming development milestones (`POST /check-in`, attendance logs, dynamic registration forms). |
-| **Hackathon Team Applications & Invitations** | Not yet implemented | Planned for upcoming development milestones. |
+| **Hackathon Team Management (Creation, Invitations, Submission & Rejection)** | Implemented | Team creation, member invitations (hashed single-use tokens), application submission, manager listing, and rejection. Manager approval & atomic Standard ticket issuance are planned for Phase C3. |
 | **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
 | **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
 | **Public Application Deployment** | Not yet completed | Deployment architecture and hosting choices are documented for a later milestone. |
@@ -346,6 +346,19 @@ Reservation and cancellation transactions acquire PostgreSQL `SELECT ... FOR UPD
 - Signed QR tokens use the deterministic format `v1.<ticket_id>.<event_id>.<hmac_hex>`, where `<hmac_hex>` is an HMAC-SHA256 signature over `v1.<ticket_id>.<event_id>` using `QR_HMAC_SECRET_KEY`.
 - Signature verification validates format, UUIDs, and uses constant-time comparison (`hmac.compare_digest`).
 - PostgreSQL stores **only the SHA-256 hex digest** of the full signed token in `Ticket.qr_token_hash` (never the raw token or HMAC secret). Because the token is deterministic per `(ticket_id, event_id)` and `QR_HMAC_SECRET_KEY`, the authenticated owner can re-obtain their `qr_token` on `GET /api/v1/tickets/me` and `GET /api/v1/tickets/{ticket_id}`, while a database read leak cannot forge or reconstruct valid QR payloads.
+
+### Implemented Hackathon Team Endpoints (`/api/v1`)
+
+- **`POST /api/v1/events/{event_id}/teams`** — Create a team (`201 Created`, authenticated user becomes `LEADER` with `ACCEPTED` status; `404`/`409`).
+- **`GET /api/v1/teams/me`** — List teams where the authenticated user is leader or a linked member (`200 OK`).
+- **`GET /api/v1/teams/{team_id}`** — Retrieve team details (`200 OK`; accessible to leader, linked members, owning club manager, or university admin; `403`/`404`).
+- **`POST /api/v1/teams/{team_id}/members`** — Add a non-leader member (`201 Created`, leader only; enforces `maximum_team_size` and conflict checks).
+- **`DELETE /api/v1/teams/{team_id}/members/{member_id}`** — Remove a non-leader member (`204 No Content`, leader only; cascades invitations).
+- **`POST /api/v1/teams/{team_id}/members/{member_id}/invitations`** — Create a single-use invitation token (`201 Created`, leader only; raw token returned once, SHA-256 hash stored).
+- **`POST /api/v1/team-invitations/accept`** / **`POST /api/v1/team-invitations/decline`** — Accept or decline an invitation using the matching authenticated email (`200 OK`; `401`/`403`/`404`/`409`).
+- **`POST /api/v1/teams/{team_id}/submit`** — Submit a complete team application (`201 Created`, leader only; validates team size bounds and all members `ACCEPTED`; `PENDING` applications consume zero capacity).
+- **`GET /api/v1/events/{event_id}/applications`** — List team applications for an event (`200 OK`, optional `?status=PENDING|ACCEPTED|REJECTED`, owning club manager or university admin only; `401`/`403`/`404`).
+- **`POST /api/v1/applications/{application_id}/reject`** — Reject a `PENDING` application with a non-blank `rejection_reason` (`200 OK`, owning club manager or university admin only; `401`/`403`/`404`/`409`/`422`; leaves capacity counters and team/members intact). Application acceptance and atomic Standard ticket issuance are planned for Phase C3.
 
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 

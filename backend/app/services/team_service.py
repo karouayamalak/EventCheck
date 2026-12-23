@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import generate_invitation_token, hash_invitation_token
 from app.models.enums import (
+    ApplicationStatus,
     EventStatus,
     InvitationStatus,
     RegistrationStatus,
@@ -16,7 +17,10 @@ from app.models.events import Event
 from app.models.identity import User
 from app.repositories.team_repository import TeamRepository
 from app.schemas.team import (
+    TeamApplicationListItemResponse,
+    TeamApplicationRejectRequest,
     TeamApplicationResponse,
+    TeamApplicationReviewResponse,
     TeamCreateRequest,
     TeamInvitationCreatedResponse,
     TeamInvitationCreateRequest,
@@ -645,3 +649,104 @@ class TeamService:
             ) from exc
 
         return TeamApplicationResponse.model_validate(application)
+
+    def list_event_applications(
+        self,
+        db: Session,
+        *,
+        event_id: uuid.UUID,
+        status_filter: ApplicationStatus | None = None,
+        current_user: User,
+    ) -> list[TeamApplicationListItemResponse]:
+        """List team applications for an event (owning club manager or admin only)."""
+        event = self.team_repository.get_event_by_id(db, event_id)
+        if event is None:
+            raise TeamNotFoundError("Event not found.")
+
+        self.authorization_service.ensure_club_manager(
+            db,
+            user=current_user,
+            club_id=event.club_id,
+        )
+
+        applications = self.team_repository.list_applications_by_event(
+            db,
+            event.id,
+            status_filter=status_filter,
+        )
+        return [
+            TeamApplicationListItemResponse(
+                id=app.id,
+                event_id=app.event_id,
+                team_id=app.team_id,
+                team_name=app.team.name,
+                status=app.status,
+                submitted_at=app.submitted_at,
+                reviewed_at=app.reviewed_at,
+                reviewed_by_id=app.reviewed_by_id,
+                rejection_reason=app.rejection_reason,
+                members=[TeamMemberResponse.model_validate(m) for m in app.team.members],
+            )
+            for app in applications
+        ]
+
+    def reject_application(
+        self,
+        db: Session,
+        *,
+        application_id: uuid.UUID,
+        payload: TeamApplicationRejectRequest,
+        current_user: User,
+    ) -> TeamApplicationReviewResponse:
+        """Reject a PENDING team application with reason and review metadata."""
+        now = datetime.now(UTC)
+        app_meta = self.team_repository.get_application_by_id(db, application_id)
+        if app_meta is None:
+            raise TeamNotFoundError("Application not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, app_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            application = self.team_repository.get_application_by_id_for_update(db, application_id)
+            if application is None:
+                raise TeamNotFoundError("Application not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, application.team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            self.authorization_service.ensure_club_manager(
+                db,
+                user=current_user,
+                club_id=event.club_id,
+            )
+
+            if event.status != EventStatus.PUBLISHED:
+                raise TeamConflictError("Applications can only be reviewed for published events.")
+            if now >= _ensure_utc(event.ends_at):
+                raise TeamConflictError("Cannot review applications after the event has ended.")
+
+            if application.status != ApplicationStatus.PENDING:
+                raise TeamConflictError("Only pending applications can be rejected.")
+
+            application.status = ApplicationStatus.REJECTED
+            application.reviewed_at = now
+            application.reviewed_by_id = current_user.id
+            application.rejection_reason = payload.rejection_reason
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+
+        db.refresh(application)
+        loaded_team = self.team_repository.get_team_by_id(db, team.id)
+        if loaded_team is None:
+            raise RuntimeError("Reviewed team could not be reloaded.")
+
+        return TeamApplicationReviewResponse(
+            application=TeamApplicationResponse.model_validate(application),
+            team=TeamResponse.model_validate(loaded_team),
+            issued_tickets_count=0,
+        )

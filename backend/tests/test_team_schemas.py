@@ -55,8 +55,11 @@ def test_invitation_and_rejection_schemas_validate_correctly() -> None:
     with pytest.raises(ValidationError):
         TeamInvitationRespondRequest(token="short")
 
-    reject_req = TeamApplicationRejectRequest(rejection_reason="   ")
-    assert reject_req.rejection_reason is None
+    with pytest.raises(ValidationError):
+        TeamApplicationRejectRequest(rejection_reason="   ")
+
+    reject_req = TeamApplicationRejectRequest(rejection_reason="  Incomplete team details  ")
+    assert reject_req.rejection_reason == "Incomplete team details"
 
     now = datetime.now(UTC)
     inv_resp = TeamInvitationResponse(

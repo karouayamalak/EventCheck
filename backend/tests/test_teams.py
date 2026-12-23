@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session, sessionmaker
 import app.models  # noqa: F401
 from app.core.security import create_access_token, hash_invitation_token, hash_password
 from app.db.base import Base
-from app.db.seed import DEFAULT_USER_ROLE_CODE, seed_initial_data
+from app.db.seed import DEFAULT_USER_ROLE_CODE, UNIVERSITY_ADMIN_ROLE_CODE, seed_initial_data
 from app.db.session import get_db
 from app.main import app
 from app.models.enums import (
     ApplicationStatus,
     CapacityType,
+    ClubRole,
     ClubStatus,
     EventStatus,
     InvitationStatus,
@@ -25,7 +26,7 @@ from app.models.enums import (
     TeamMemberRole,
 )
 from app.models.events import Event
-from app.models.identity import Club, PlatformRole, User
+from app.models.identity import Club, ClubMembership, PlatformRole, User
 from app.models.teams import Team, TeamApplication, TeamInvitation, TeamMember
 from app.models.ticketing import Ticket
 
@@ -49,7 +50,10 @@ def teams_env(
         user_role = db.scalar(
             select(PlatformRole).where(PlatformRole.code == DEFAULT_USER_ROLE_CODE)
         )
-        assert user_role is not None
+        admin_role = db.scalar(
+            select(PlatformRole).where(PlatformRole.code == UNIVERSITY_ADMIN_ROLE_CODE)
+        )
+        assert user_role is not None and admin_role is not None
 
         u1 = User(
             platform_role_id=user_role.id,
@@ -63,7 +67,25 @@ def teams_env(
             password_hash=hash_password("Pass1234!"),
             full_name="Leader Two",
         )
-        db.add_all([u1, u2])
+        admin = User(
+            platform_role_id=admin_role.id,
+            email="admin@estin.dz",
+            password_hash=hash_password("Pass1234!"),
+            full_name="University Admin",
+        )
+        manager = User(
+            platform_role_id=user_role.id,
+            email="manager@estin.dz",
+            password_hash=hash_password("Pass1234!"),
+            full_name="Club Manager",
+        )
+        other_manager = User(
+            platform_role_id=user_role.id,
+            email="other.manager@estin.dz",
+            password_hash=hash_password("Pass1234!"),
+            full_name="Other Club Manager",
+        )
+        db.add_all([u1, u2, admin, manager, other_manager])
         db.flush()
 
         club = Club(
@@ -71,9 +93,34 @@ def teams_env(
             slug="bytecraft",
             description="Tech Club",
             status=ClubStatus.ACTIVE,
-            created_by_id=u1.id,
+            created_by_id=admin.id,
         )
-        db.add(club)
+        other_club = Club(
+            name="RoboClub",
+            slug="roboclub",
+            description="Robotics Club",
+            status=ClubStatus.ACTIVE,
+            created_by_id=admin.id,
+        )
+        db.add_all([club, other_club])
+        db.flush()
+
+        db.add_all(
+            [
+                ClubMembership(
+                    club_id=club.id,
+                    user_id=manager.id,
+                    role=ClubRole.MANAGER,
+                    is_active=True,
+                ),
+                ClubMembership(
+                    club_id=other_club.id,
+                    user_id=other_manager.id,
+                    role=ClubRole.MANAGER,
+                    is_active=True,
+                ),
+            ]
+        )
         db.flush()
 
         now = datetime.now(UTC)
@@ -214,6 +261,9 @@ def teams_env(
         ids = {
             "u1": u1.id,
             "u2": u2.id,
+            "admin": admin.id,
+            "manager": manager.id,
+            "other_manager": other_manager.id,
             "ev_team_open": ev_team_open.id,
             "ev_team_open_2": ev_team_open_2.id,
             "ev_individual": ev_individual.id,
@@ -960,3 +1010,345 @@ def test_submit_application_rejects_conflicting_active_ticket(
         ).status_code
         == 409
     )
+
+
+def _create_submitted_team(
+    client: TestClient,
+    event_id: uuid.UUID,
+    leader_id: uuid.UUID,
+    member_id: uuid.UUID,
+    member_email: str,
+    team_name: str,
+) -> tuple[str, str]:
+    leader_headers = _auth_headers(leader_id)
+    member_headers = _auth_headers(member_id)
+    team_id = client.post(
+        f"/api/v1/events/{event_id}/teams",
+        json={"name": team_name},
+        headers=leader_headers,
+    ).json()["id"]
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Member Two", "email": member_email},
+        headers=leader_headers,
+    ).json()["id"]
+    token = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={},
+        headers=leader_headers,
+    ).json()["invitation_token"]
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token},
+            headers=member_headers,
+        ).status_code
+        == 200
+    )
+    app_resp = client.post(
+        f"/api/v1/teams/{team_id}/submit",
+        headers=leader_headers,
+    )
+    assert app_resp.status_code == 201
+    return team_id, app_resp.json()["id"]
+
+
+def test_list_event_applications_authorization_filtering_and_isolation(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Owning club manager and admin can list event applications; others get 401/403/404."""
+    client, _, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+    admin_headers = _auth_headers(ids["admin"])
+    other_manager_headers = _auth_headers(ids["other_manager"])
+    participant_headers = _auth_headers(ids["u1"])
+
+    assert client.get(f"/api/v1/events/{ids['ev_team_open']}/applications").status_code == 401
+    assert (
+        client.get(
+            f"/api/v1/events/{ids['ev_team_open']}/applications",
+            headers=participant_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/events/{ids['ev_team_open']}/applications",
+            headers=other_manager_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/events/{uuid.uuid4()}/applications",
+            headers=manager_headers,
+        ).status_code
+        == 404
+    )
+
+    empty_resp = client.get(
+        f"/api/v1/events/{ids['ev_team_open']}/applications",
+        headers=manager_headers,
+    )
+    assert empty_resp.status_code == 200
+    assert empty_resp.json() == []
+
+    team_id, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Event1 Team",
+    )
+    _create_submitted_team(
+        client,
+        ids["ev_team_open_2"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Event2 Team",
+    )
+
+    for hdrs in (manager_headers, admin_headers):
+        resp = client.get(
+            f"/api/v1/events/{ids['ev_team_open']}/applications",
+            headers=hdrs,
+        )
+        assert resp.status_code == 200
+        items = resp.json()
+        assert len(items) == 1
+        assert items[0]["id"] == app_id
+        assert items[0]["team_id"] == team_id
+        assert items[0]["team_name"] == "Event1 Team"
+        assert items[0]["status"] == ApplicationStatus.PENDING
+        assert len(items[0]["members"]) == 2
+        assert "token_hash" not in str(items[0])
+
+    pending_resp = client.get(
+        f"/api/v1/events/{ids['ev_team_open']}/applications?status=PENDING",
+        headers=manager_headers,
+    )
+    assert len(pending_resp.json()) == 1
+
+    rejected_resp = client.get(
+        f"/api/v1/events/{ids['ev_team_open']}/applications?status=REJECTED",
+        headers=manager_headers,
+    )
+    assert rejected_resp.json() == []
+
+
+def test_reject_application_rules_authorization_and_integrity(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Owning manager/admin can reject PENDING apps even after registration closes."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+    other_manager_headers = _auth_headers(ids["other_manager"])
+    participant_headers = _auth_headers(ids["u1"])
+
+    team_id, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Rejectable Team",
+    )
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/reject",
+            json={"rejection_reason": "Incomplete"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/reject",
+            json={"rejection_reason": "Incomplete"},
+            headers=participant_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/reject",
+            json={"rejection_reason": "Incomplete"},
+            headers=other_manager_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{uuid.uuid4()}/reject",
+            json={"rejection_reason": "Incomplete"},
+            headers=manager_headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/reject",
+            json={"rejection_reason": "   "},
+            headers=manager_headers,
+        ).status_code
+        == 422
+    )
+
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.registration_status = RegistrationStatus.CLOSED
+        db.commit()
+    finally:
+        db.close()
+
+    rej_resp = client.post(
+        f"/api/v1/applications/{app_id}/reject",
+        json={"rejection_reason": "  Project scope unclear  "},
+        headers=manager_headers,
+    )
+    assert rej_resp.status_code == 200
+    body = rej_resp.json()
+    assert body["issued_tickets_count"] == 0
+    assert body["application"]["status"] == ApplicationStatus.REJECTED
+    assert body["application"]["rejection_reason"] == "Project scope unclear"
+    assert body["application"]["reviewed_by_id"] == str(ids["manager"])
+    assert body["application"]["reviewed_at"] is not None
+    assert body["team"]["id"] == team_id
+    assert len(body["team"]["members"]) == 2
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app_id}/reject",
+            json={"rejection_reason": "Second attempt"},
+            headers=manager_headers,
+        ).status_code
+        == 409
+    )
+
+    _, app2_id = _create_submitted_team(
+        client,
+        ids["ev_team_open_2"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Accepted Team",
+    )
+    db = testing_session()
+    try:
+        app2 = db.get(TeamApplication, uuid.UUID(app2_id))
+        assert app2 is not None
+        app2.status = ApplicationStatus.ACCEPTED
+        app2.reviewed_at = datetime.now(UTC)
+        app2.reviewed_by_id = ids["admin"]
+        db.commit()
+
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        assert ev.reserved_seats == 0
+        assert db.scalar(select(func.count(Ticket.id))) == 0
+        assert db.get(Team, uuid.UUID(team_id)) is not None
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/applications/{app2_id}/reject",
+            json={"rejection_reason": "Too late"},
+            headers=_auth_headers(ids["admin"]),
+        ).status_code
+        == 409
+    )
+
+
+def test_reject_application_blocked_when_event_cancelled(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Rejecting a PENDING application returns 409 if the event is CANCELLED."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+
+    _, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Cancelled Event Team",
+    )
+
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.status = EventStatus.CANCELLED
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.post(
+        f"/api/v1/applications/{app_id}/reject",
+        json={"rejection_reason": "Event cancelled"},
+        headers=manager_headers,
+    )
+    assert resp.status_code == 409
+
+    db = testing_session()
+    try:
+        app_row = db.get(TeamApplication, uuid.UUID(app_id))
+        assert app_row is not None
+        assert app_row.status == ApplicationStatus.PENDING
+        assert app_row.reviewed_at is None
+        assert app_row.reviewed_by_id is None
+        assert app_row.rejection_reason is None
+    finally:
+        db.close()
+
+
+def test_reject_application_blocked_when_event_ended(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Rejecting a PENDING application returns 409 at or after event.ends_at."""
+    client, testing_session, ids = teams_env
+    manager_headers = _auth_headers(ids["manager"])
+
+    _, app_id = _create_submitted_team(
+        client,
+        ids["ev_team_open"],
+        ids["u1"],
+        ids["u2"],
+        "leader2@estin.dz",
+        "Ended Event Team",
+    )
+
+    now = datetime.now(UTC)
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.starts_at = now - timedelta(hours=2)
+        ev.ends_at = now - timedelta(minutes=1)
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.post(
+        f"/api/v1/applications/{app_id}/reject",
+        json={"rejection_reason": "Too late"},
+        headers=manager_headers,
+    )
+    assert resp.status_code == 409
+
+    db = testing_session()
+    try:
+        app_row = db.get(TeamApplication, uuid.UUID(app_id))
+        assert app_row is not None
+        assert app_row.status == ApplicationStatus.PENDING
+        assert app_row.reviewed_at is None
+        assert app_row.reviewed_by_id is None
+        assert app_row.rejection_reason is None
+    finally:
+        db.close()

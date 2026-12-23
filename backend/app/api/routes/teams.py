@@ -1,13 +1,17 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.db.session import get_db
+from app.models.enums import ApplicationStatus
 from app.models.identity import User
 from app.schemas.team import (
+    TeamApplicationListItemResponse,
+    TeamApplicationRejectRequest,
     TeamApplicationResponse,
+    TeamApplicationReviewResponse,
     TeamCreateRequest,
     TeamInvitationCreatedResponse,
     TeamInvitationCreateRequest,
@@ -236,6 +240,60 @@ def submit_team_application(
         return team_service.submit_application(
             db,
             team_id=team_id,
+            current_user=current_user,
+        )
+    except TeamNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except TeamConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get(
+    "/events/{event_id}/applications",
+    response_model=list[TeamApplicationListItemResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List hackathon team applications for an event",
+)
+def list_event_applications(
+    event_id: uuid.UUID,
+    status_filter: ApplicationStatus | None = Query(default=None, alias="status"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[TeamApplicationListItemResponse]:
+    """List applications for an event (owning club manager or university admin only)."""
+    try:
+        return team_service.list_event_applications(
+            db,
+            event_id=event_id,
+            status_filter=status_filter,
+            current_user=current_user,
+        )
+    except TeamNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.post(
+    "/applications/{application_id}/reject",
+    response_model=TeamApplicationReviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Reject a pending hackathon team application",
+)
+def reject_team_application(
+    application_id: uuid.UUID,
+    payload: TeamApplicationRejectRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeamApplicationReviewResponse:
+    """Reject a PENDING team application (owning club manager or university admin only)."""
+    try:
+        return team_service.reject_application(
+            db,
+            application_id=application_id,
+            payload=payload,
             current_user=current_user,
         )
     except TeamNotFoundError as exc:

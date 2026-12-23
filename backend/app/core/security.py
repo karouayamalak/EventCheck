@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -124,3 +125,21 @@ def verify_qr_token(token: str) -> tuple[uuid.UUID, uuid.UUID]:
         raise InvalidQRTokenError("Invalid QR token signature.")
 
     return ticket_id, event_id
+
+
+def generate_invitation_token() -> str:
+    """Generate a cryptographically secure URL-safe single-use invitation token."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_invitation_token(token: str) -> str:
+    """Return the SHA-256 hex digest of a raw team invitation token."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def verify_invitation_token_hash(token: str, stored_hash: str) -> bool:
+    """Verify a raw invitation token against its stored SHA-256 hex digest in constant time."""
+    if not token or not stored_hash:
+        return False
+    computed_hash = hash_invitation_token(token)
+    return hmac.compare_digest(computed_hash, stored_hash)

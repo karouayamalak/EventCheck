@@ -14,6 +14,7 @@ from app.schemas.ticket import (
 from app.services.authorization_service import AuthorizationError
 from app.services.ticket_service import (
     TicketConflictError,
+    TicketIntegrityError,
     TicketNotFoundError,
     TicketService,
 )
@@ -46,6 +47,11 @@ def reserve_ticket(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TicketConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TicketIntegrityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Reservation counter state is inconsistent.",
+        ) from exc
 
 
 @router.get(
@@ -110,3 +116,8 @@ def cancel_ticket(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except TicketConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TicketIntegrityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Reservation counter state is inconsistent.",
+        ) from exc

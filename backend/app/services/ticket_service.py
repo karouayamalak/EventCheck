@@ -34,6 +34,10 @@ class TicketConflictError(Exception):
     """Raised when reservation or cancellation violates business rules or capacity."""
 
 
+class TicketIntegrityError(Exception):
+    """Raised when persisted reservation counters are inconsistent during cancellation."""
+
+
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
@@ -248,13 +252,18 @@ class TicketService:
                     "Tickets cannot be cancelled after the event has started."
                 )
 
+            if event.reserved_seats <= 0 or category.reserved_count <= 0:
+                raise TicketIntegrityError(
+                    "Reservation counters are inconsistent and cannot be decremented."
+                )
+
             ticket.status = TicketStatus.CANCELLED
             ticket.cancelled_at = now
-            event.reserved_seats = max(0, event.reserved_seats - 1)
-            category.reserved_count = max(0, category.reserved_count - 1)
+            event.reserved_seats -= 1
+            category.reserved_count -= 1
 
             db.commit()
-        except (TicketNotFoundError, TicketConflictError):
+        except (TicketNotFoundError, TicketConflictError, TicketIntegrityError):
             db.rollback()
             raise
         except IntegrityError as exc:

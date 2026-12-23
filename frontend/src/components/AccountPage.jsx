@@ -4,18 +4,21 @@ import {
   ArrowUpRight,
   Building2,
   CalendarCheck2,
+  ClipboardList,
   LogOut,
   RefreshCw,
+  ScanLine,
   ShieldCheck,
   Ticket,
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
+import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 
-export function AccountPage({ onBackHome, onOpenClub, onOpenPasses }) {
+export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHash }) {
   const { tickets } = useTickets();
   const {
     user,
@@ -33,6 +36,17 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses }) {
     logout();
     onBackHome?.();
   };
+
+  const allowScanner = canAccessScanner({
+    isUniversityAdmin,
+    isClubManager,
+    organizerAssignments,
+  });
+  const allowAttendance = canAccessAttendance({
+    isUniversityAdmin,
+    isClubManager,
+    organizerAssignments,
+  });
 
   return (
     <div className="account-shell">
@@ -101,13 +115,33 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses }) {
               campus events, reserve individual tickets, join hackathon teams, and submit event
               forms.
             </p>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ fontFamily: 'var(--font-tech)', fontSize: 13 }}>
                 Status: <strong>{user?.is_active ? 'ACTIVE' : 'INACTIVE'}</strong>
               </div>
-              <button type="button" onClick={onOpenPasses} className="account-action-btn">
-                <Ticket size={14} /> My Passes ({tickets.length})
-              </button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button type="button" onClick={onOpenPasses} className="account-action-btn">
+                  <Ticket size={14} /> My Passes ({tickets.length})
+                </button>
+                {allowScanner && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#scanner')}
+                    className="account-action-btn"
+                  >
+                    <ScanLine size={14} /> QR Scanner
+                  </button>
+                )}
+                {allowAttendance && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#attendance')}
+                    className="account-action-btn"
+                  >
+                    <ClipboardList size={14} /> Attendance
+                  </button>
+                )}
+              </div>
             </div>
           </article>
 

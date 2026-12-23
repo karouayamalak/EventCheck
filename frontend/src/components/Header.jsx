@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronDown, LogOut, Ticket, User, X } from 'lucide-react';
+import { ChevronDown, LogOut, ScanLine, Ticket, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { canAccessScanner } from '../context/attendanceHelpers';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
 import { ScrlText } from './ScrlText';
 import {
@@ -11,7 +12,13 @@ import {
 
 export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { isAuthenticated, loading, user, logout } = useAuth();
+  const { isAuthenticated, loading, user, isUniversityAdmin, isClubManager, organizerAssignments, logout } =
+    useAuth();
+  const showScannerLink = canAccessScanner({
+    isUniversityAdmin,
+    isClubManager,
+    organizerAssignments,
+  });
 
   const handleLink = (e, href) => {
     if (href.startsWith('#')) {
@@ -88,6 +95,14 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
               ))}
               {isAuthenticated ? (
                 <>
+                  {showScannerLink && (
+                    <div className="nav-item">
+                      <a href="#scanner" onClick={(e) => handleLink(e, '#scanner')}>
+                        <ScanLine size={14} strokeWidth={2.4} />
+                        <ScrlText>Scanner</ScrlText>
+                      </a>
+                    </div>
+                  )}
                   <div className="nav-item">
                     <a href="#passes" onClick={(e) => handleLink(e, '#passes')}>
                       <Ticket size={14} strokeWidth={2.4} />
@@ -211,6 +226,15 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
           >
             {isAuthenticated ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                {showScannerLink && (
+                  <a
+                    href="#scanner"
+                    onClick={(e) => handleLink(e, '#scanner')}
+                    style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                  >
+                    Scanner
+                  </a>
+                )}
                 <a
                   href="#passes"
                   onClick={(e) => handleLink(e, '#passes')}

@@ -62,7 +62,19 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
   assert.equal(buildLoginHash('https://evil.example'), '#login');
   assert.equal(isProtectedView('account'), true);
   assert.equal(isProtectedView('passes'), true);
+  assert.equal(isProtectedView('scanner'), true);
+  assert.equal(isProtectedView('attendance'), true);
   assert.equal(isProtectedView('club'), false);
+  assert.deepEqual(parseHashRoute('#scanner'), {
+    view: 'scanner',
+    clubSlug: null,
+    redirectTo: null,
+  });
+  assert.deepEqual(parseHashRoute('#attendance'), {
+    view: 'attendance',
+    clubSlug: null,
+    redirectTo: null,
+  });
   assert.equal(isAuthView('login'), true);
   assert.equal(isAuthView('register'), true);
   assert.equal(resolvePostAuthHash('#club/ldc'), '#club/ldc');

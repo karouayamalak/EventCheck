@@ -16,7 +16,8 @@ import { ClubPage } from './components/ClubPage';
 import { AuthPage } from './components/AuthPage';
 import { ProtectedView } from './components/ProtectedView';
 import { AccountPage } from './components/AccountPage';
-import { parseHashRoute } from './context/hashRoutes';
+import { MyPassesPage } from './components/MyPassesPage';
+import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -378,7 +379,12 @@ export function App() {
 
   const handleNavigate = useCallback(
     (selector) => {
-      if (selector === '#login' || selector === '#register' || selector === '#account') {
+      if (
+        selector === '#login' ||
+        selector === '#register' ||
+        selector === '#account' ||
+        selector === '#passes'
+      ) {
         navigateToHash(selector);
         return;
       }
@@ -411,7 +417,29 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <AccountPage onBackHome={backToLanding} onOpenClub={openClubPage} />
+        <AccountPage
+          onBackHome={backToLanding}
+          onOpenClub={openClubPage}
+          onOpenPasses={() => navigateToHash('#passes')}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'passes') {
+    return (
+      <ProtectedView
+        returnHash="#passes"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <MyPassesPage
+          onBackHome={backToLanding}
+          onOpenSchedule={() => {
+            backToLanding();
+            setTimeout(() => handleNavigate('#section-schedule'), 120);
+          }}
+        />
       </ProtectedView>
     );
   }
@@ -422,6 +450,8 @@ export function App() {
         clubSlug={activeClubSlug}
         onBack={backToLanding}
         onSelectClub={openClubPage}
+        onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
+        onOpenPasses={() => navigateToHash('#passes')}
       />
     );
   }
@@ -456,7 +486,12 @@ export function App() {
           bottomCurtainRef={bottomCurtainRef}
         />
 
-        <ScheduleSection sectionRef={scheduleRef} onOpenClub={openClubPage} />
+        <ScheduleSection
+          sectionRef={scheduleRef}
+          onOpenClub={openClubPage}
+          onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
+          onOpenPasses={() => navigateToHash('#passes')}
+        />
 
         <EventMapSection sectionRef={mapRef} />
 

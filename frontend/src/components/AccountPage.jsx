@@ -7,13 +7,16 @@ import {
   LogOut,
   RefreshCw,
   ShieldCheck,
+  Ticket,
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTickets } from '../context/TicketsContext';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 
-export function AccountPage({ onBackHome, onOpenClub }) {
+export function AccountPage({ onBackHome, onOpenClub, onOpenPasses }) {
+  const { tickets } = useTickets();
   const {
     user,
     managedClubs,
@@ -98,8 +101,13 @@ export function AccountPage({ onBackHome, onOpenClub }) {
               campus events, reserve individual tickets, join hackathon teams, and submit event
               forms.
             </p>
-            <div style={{ fontFamily: 'var(--font-tech)', fontSize: 13 }}>
-              Status: <strong>{user?.is_active ? 'ACTIVE' : 'INACTIVE'}</strong>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ fontFamily: 'var(--font-tech)', fontSize: 13 }}>
+                Status: <strong>{user?.is_active ? 'ACTIVE' : 'INACTIVE'}</strong>
+              </div>
+              <button type="button" onClick={onOpenPasses} className="account-action-btn">
+                <Ticket size={14} /> My Passes ({tickets.length})
+              </button>
             </div>
           </article>
 

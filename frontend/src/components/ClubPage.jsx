@@ -19,6 +19,7 @@ import {
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
+import { TicketReservationPanel } from './TicketReservationPanel';
 import { LdcClubPage } from './LdcClubPage';
 import { OrigoClubPage } from './OricoClubPage';
 import { NexusClubPage } from './NexusClubPage';
@@ -193,7 +194,7 @@ function ClubSignatureBackdrop({ slug, accent, secondary }) {
   );
 }
 
-export function ClubPage({ clubSlug, onBack, onSelectClub }) {
+export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPasses }) {
   const { clubs, loading, error, reload, getClubBySlug } = usePublicCatalog();
 
   if (loading && clubs.length === 0) {
@@ -306,11 +307,21 @@ export function ClubPage({ clubSlug, onBack, onSelectClub }) {
       allClubs={clubs}
       onBack={onBack}
       onSelectClub={onSelectClub}
+      onOpenLogin={onOpenLogin}
+      onOpenPasses={onOpenPasses}
     />
   );
 }
 
-function DefaultClubPage({ clubSlug, club: propClub, allClubs = [], onBack, onSelectClub }) {
+function DefaultClubPage({
+  clubSlug,
+  club: propClub,
+  allClubs = [],
+  onBack,
+  onSelectClub,
+  onOpenLogin,
+  onOpenPasses,
+}) {
   const club = propClub;
   const t = club.theme;
 
@@ -1218,7 +1229,33 @@ function DefaultClubPage({ clubSlug, club: propClub, allClubs = [], onBack, onSe
               </button>
             </div>
 
-            {currentTicket ? (
+            {selectedEvent.isLiveApi ? (
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 800, color: t.accent }}>
+                  {selectedEvent.mode === 'TEAM'
+                    ? 'TEAM HACKATHON APPLICATION'
+                    : 'FREE INDIVIDUAL TICKET'}
+                </div>
+                <h3 className="title" style={{ fontSize: 32, marginTop: 4 }}>
+                  {selectedEvent.title}
+                </h3>
+                <p style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>
+                  {selectedEvent.date} · {selectedEvent.venue}
+                </p>
+                <TicketReservationPanel
+                  event={selectedEvent}
+                  returnHash={`#club/${club.slug}`}
+                  onOpenLogin={(nextHash) => {
+                    setSelectedEvent(null);
+                    onOpenLogin?.(nextHash);
+                  }}
+                  onOpenPasses={() => {
+                    setSelectedEvent(null);
+                    onOpenPasses?.();
+                  }}
+                />
+              </div>
+            ) : currentTicket ? (
               <div>
                 <div
                   style={{

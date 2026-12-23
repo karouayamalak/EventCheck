@@ -58,11 +58,14 @@ test('sanitizeReturnHash blocks unsafe URLs and auth-page loops', () => {
 
 test('buildLoginHash, route predicates, and resolvePostAuthHash behave consistently', () => {
   assert.equal(buildLoginHash('#account'), '#login?next=%23account');
+  assert.equal(buildLoginHash('#passes'), '#login?next=%23passes');
   assert.equal(buildLoginHash('https://evil.example'), '#login');
   assert.equal(isProtectedView('account'), true);
+  assert.equal(isProtectedView('passes'), true);
   assert.equal(isProtectedView('club'), false);
   assert.equal(isAuthView('login'), true);
   assert.equal(isAuthView('register'), true);
   assert.equal(resolvePostAuthHash('#club/ldc'), '#club/ldc');
+  assert.equal(resolvePostAuthHash('#passes'), '#passes');
   assert.equal(resolvePostAuthHash(null), '#account');
 });

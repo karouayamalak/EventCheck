@@ -16,6 +16,7 @@ from app.models.events import Event
 from app.models.identity import User
 from app.repositories.team_repository import TeamRepository
 from app.schemas.team import (
+    TeamApplicationResponse,
     TeamCreateRequest,
     TeamInvitationCreatedResponse,
     TeamInvitationCreateRequest,
@@ -546,3 +547,101 @@ class TeamService:
             raise
 
         return TeamMemberResponse.model_validate(member)
+
+    def submit_application(
+        self,
+        db: Session,
+        *,
+        team_id: uuid.UUID,
+        current_user: User,
+    ) -> TeamApplicationResponse:
+        """Submit a complete team application for club-manager review (PENDING)."""
+        now = datetime.now(UTC)
+        team_meta = self.team_repository.get_team_by_id(db, team_id)
+        if team_meta is None:
+            raise TeamNotFoundError("Team not found.")
+
+        try:
+            event = self.team_repository.get_event_for_update(db, team_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            members = self.team_repository.list_members_by_team_for_update(db, team.id)
+
+            if team.leader_user_id != current_user.id:
+                raise AuthorizationError("Only the team leader can submit the team application.")
+
+            if self.team_repository.get_application_by_team_id(db, team.id) is not None:
+                raise TeamConflictError("An application has already been submitted for this team.")
+
+            self._validate_team_event_open(event, now)
+
+            if event.minimum_team_size is not None and len(members) < event.minimum_team_size:
+                raise TeamConflictError(
+                    f"Team must have at least {event.minimum_team_size} members before submission."
+                )
+            if event.maximum_team_size is not None and len(members) > event.maximum_team_size:
+                raise TeamConflictError(f"Team cannot exceed {event.maximum_team_size} members.")
+
+            leaders = [m for m in members if m.role == TeamMemberRole.LEADER]
+            if len(leaders) != 1:
+                raise TeamConflictError("Team must have exactly one leader.")
+            leader = leaders[0]
+            if leader.user_id is None or leader.invitation_status != InvitationStatus.ACCEPTED:
+                raise TeamConflictError("Team leader must be linked to an account and accepted.")
+
+            for member in members:
+                if member.role != TeamMemberRole.LEADER and (
+                    member.invitation_status != InvitationStatus.ACCEPTED or member.user_id is None
+                ):
+                    raise TeamConflictError(
+                        "Every non-leader member must accept their invitation and link an account."
+                    )
+
+                if (
+                    self.team_repository.find_conflicting_event_member(
+                        db,
+                        event_id=event.id,
+                        email=member.email,
+                        user_id=member.user_id,
+                        exclude_team_id=team.id,
+                    )
+                    is not None
+                ):
+                    raise TeamConflictError(
+                        "A team member belongs to another active or pending team for this event."
+                    )
+
+                if (
+                    self.team_repository.find_active_ticket_for_event_identity(
+                        db,
+                        event_id=event.id,
+                        email=member.email,
+                        user_id=member.user_id,
+                    )
+                    is not None
+                ):
+                    raise TeamConflictError(
+                        "A team member already holds an active ticket for this event."
+                    )
+
+            application = self.team_repository.create_application(
+                db,
+                event_id=event.id,
+                team_id=team.id,
+            )
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise TeamConflictError(
+                "Unable to submit team application due to a duplicate or integrity conflict."
+            ) from exc
+
+        return TeamApplicationResponse.model_validate(application)

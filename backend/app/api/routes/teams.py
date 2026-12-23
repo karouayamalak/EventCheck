@@ -7,6 +7,7 @@ from app.core.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.identity import User
 from app.schemas.team import (
+    TeamApplicationResponse,
     TeamCreateRequest,
     TeamInvitationCreatedResponse,
     TeamInvitationCreateRequest,
@@ -209,6 +210,32 @@ def decline_team_invitation(
         return team_service.decline_invitation(
             db,
             token=payload.token,
+            current_user=current_user,
+        )
+    except TeamNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except TeamConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/teams/{team_id}/submit",
+    response_model=TeamApplicationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a hackathon team application for manager review",
+)
+def submit_team_application(
+    team_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeamApplicationResponse:
+    """Submit a complete team application (leader only)."""
+    try:
+        return team_service.submit_application(
+            db,
+            team_id=team_id,
             current_user=current_user,
         )
     except TeamNotFoundError as exc:

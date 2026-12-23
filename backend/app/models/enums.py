@@ -77,6 +77,7 @@ class InvitationStatus(StrEnum):
     NOT_SENT = "NOT_SENT"
     PENDING = "PENDING"
     ACCEPTED = "ACCEPTED"
+    DECLINED = "DECLINED"
     EXPIRED = "EXPIRED"
 
 

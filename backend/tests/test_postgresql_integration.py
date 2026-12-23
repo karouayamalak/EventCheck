@@ -812,3 +812,112 @@ def test_pg_concurrent_duplicate_team_name_same_event(
             {"eid": event_id},
         ).scalar_one()
     assert team_count == 1
+
+
+def test_pg_concurrent_invitation_acceptance(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Two concurrent invitation acceptance calls for the same token: exactly one succeeds."""
+    from app.schemas.team import (
+        TeamCreateRequest,
+        TeamInvitationCreateRequest,
+        TeamMemberAddRequest,
+    )
+    from app.services.team_service import TeamConflictError, TeamService
+
+    u1, club, _ev, _cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=20,
+        quota=20,
+    )
+    u2_email = f"invitee_{uuid.uuid4().hex[:8]}@estin.dz"
+    u2 = User(
+        platform_role_id=u1.platform_role_id,
+        email=u2_email,
+        password_hash="pw",
+        full_name="Invitee User",
+    )
+    pg_session.add(u2)
+    pg_session.flush()
+
+    now = datetime.now(UTC)
+    team_event = Event(
+        club_id=club.id,
+        created_by_id=u1.id,
+        title="Concurrent Invite Hackathon",
+        description="TEAM event",
+        venue_name="Hall B",
+        starts_at=now + timedelta(days=2),
+        ends_at=now + timedelta(days=3),
+        status=EventStatus.PUBLISHED,
+        registration_type=RegistrationType.TEAM,
+        capacity_type=CapacityType.LIMITED,
+        capacity=20,
+        reserved_seats=0,
+        minimum_team_size=2,
+        maximum_team_size=4,
+        registration_status=RegistrationStatus.OPEN,
+    )
+    pg_session.add(team_event)
+    pg_session.commit()
+
+    service = TeamService()
+    team_resp = service.create_team(
+        pg_session,
+        event_id=team_event.id,
+        payload=TeamCreateRequest(name="Concurrent Invites"),
+        current_user=u1,
+    )
+    member_resp = service.add_member(
+        pg_session,
+        team_id=team_resp.id,
+        payload=TeamMemberAddRequest(full_name="Invitee User", email=u2_email),
+        current_user=u1,
+    )
+    inv_resp = service.create_invitation(
+        pg_session,
+        team_id=team_resp.id,
+        member_id=member_resp.id,
+        payload=TeamInvitationCreateRequest(),
+        current_user=u1,
+    )
+
+    raw_token = inv_resp.invitation_token
+    u2_id, member_id, inv_id = u2.id, member_resp.id, inv_resp.id
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt() -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, u2_id)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.accept_invitation(db, token=raw_token, current_user=user)
+            return True
+        except TeamConflictError:
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt)
+        f2 = pool.submit(attempt)
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        inv_status, used_at = conn.execute(
+            text(
+                "SELECT m.invitation_status::text, i.used_at "
+                "FROM team_members m JOIN team_invitations i ON i.team_member_id = m.id "
+                "WHERE m.id = :mid AND i.id = :iid"
+            ),
+            {"mid": member_id, "iid": inv_id},
+        ).one()
+    assert inv_status == "ACCEPTED"
+    assert used_at is not None

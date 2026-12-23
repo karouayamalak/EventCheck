@@ -2404,3 +2404,223 @@ button:hover>.scrl .scrl-inner,
     flex: none !important;
   }
 }
+
+/* =========================================================
+   AUTHENTICATION & ACCOUNT SHELL (EventCheck Editorial)
+   ========================================================= */
+.auth-page {
+  min-height: 100vh;
+  background-color: var(--c0);
+  color: var(--c1);
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-topbar {
+  border-bottom: 1px solid var(--c9);
+  padding: 18px var(--wr);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.auth-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c1);
+}
+
+.auth-back-btn:hover {
+  color: var(--c2);
+}
+
+.auth-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: center;
+  padding: clamp(32px, 5vw, 72px) var(--wr);
+}
+
+.auth-hero-kicker {
+  font-family: var(--font-tech);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c2);
+  margin-bottom: 14px;
+}
+
+.auth-hero-title {
+  font-size: clamp(46px, 5.4vw, 88px);
+  line-height: 0.92;
+  color: var(--c1);
+}
+
+.auth-hero-copy {
+  margin-top: 20px;
+  max-width: 520px;
+  font-size: clamp(15px, 1.05vw, 18px);
+  line-height: 1.5;
+  color: var(--c1);
+  opacity: 0.85;
+}
+
+.auth-card {
+  background-color: var(--c1);
+  color: var(--c0);
+  border-radius: var(--br4);
+  padding: clamp(24px, 3vw, 40px);
+  box-shadow: 0 28px 64px rgba(16, 22, 79, 0.16);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  border-radius: var(--br2);
+  background: rgba(255, 255, 255, 0.08);
+  margin-bottom: 24px;
+}
+
+.auth-tab {
+  padding: 10px 14px;
+  border-radius: var(--br1);
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.72);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.auth-tab.is-active {
+  background-color: var(--c2);
+  color: var(--c0);
+}
+
+.auth-field {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-label {
+  font-family: var(--font-tech);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c4);
+}
+
+.auth-banner {
+  padding: 12px 14px;
+  border-radius: var(--br1);
+  font-size: 14px;
+  line-height: 1.4;
+  margin-bottom: 18px;
+}
+
+.auth-banner--error {
+  background: rgba(228, 74, 66, 0.18);
+  border: 1px solid rgba(228, 74, 66, 0.6);
+  color: #ffd7d4;
+}
+
+.auth-banner--success {
+  background: rgba(48, 79, 254, 0.26);
+  border: 1px solid rgba(155, 176, 255, 0.55);
+  color: var(--c0);
+}
+
+.account-shell {
+  min-height: 100vh;
+  background-color: var(--c0);
+  color: var(--c1);
+}
+
+.account-container {
+  padding: clamp(28px, 4vw, 56px) var(--wr);
+  display: grid;
+  gap: 28px;
+}
+
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--gap);
+}
+
+.account-panel {
+  border: 1px solid var(--c9);
+  border-radius: var(--br4);
+  padding: clamp(20px, 2.2vw, 28px);
+  background-color: var(--c0);
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.account-panel--accent {
+  background-color: var(--c4);
+  border-color: rgba(48, 79, 254, 0.22);
+}
+
+.account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background-color: var(--c4);
+  color: var(--c1);
+  font-family: var(--font-tech);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.account-badge--primary {
+  background-color: var(--c2);
+  color: var(--c0);
+}
+
+.account-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--br2);
+  border: 1px solid var(--c9);
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--c1);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.account-action-btn:hover {
+  border-color: var(--c2);
+  background-color: var(--c2);
+  color: var(--c0);
+}
+
+@media (max-width: 900px) {
+  .auth-main {
+    grid-template-columns: 1fr;
+  }
+}

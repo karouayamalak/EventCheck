@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, LogOut, User, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
 import { ScrlText } from './ScrlText';
 import {
@@ -10,6 +11,7 @@ import {
 
 export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { isAuthenticated, loading, user, logout } = useAuth();
 
   const handleLink = (e, href) => {
     if (href.startsWith('#')) {
@@ -84,6 +86,35 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                   </a>
                 </div>
               ))}
+              {isAuthenticated ? (
+                <>
+                  <div className="nav-item">
+                    <a href="#account" onClick={(e) => handleLink(e, '#account')}>
+                      <User size={14} strokeWidth={2.4} />
+                      <ScrlText>{user?.full_name?.split(' ')[0] || 'Account'}</ScrlText>
+                    </a>
+                  </div>
+                  <div className="nav-item">
+                    <button
+                      type="button"
+                      onClick={() => logout()}
+                      aria-label="Sign Out"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    >
+                      <LogOut size={14} strokeWidth={2.4} />
+                      <ScrlText>Sign Out</ScrlText>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                !loading && (
+                  <div className="nav-item">
+                    <a href="#login" onClick={(e) => handleLink(e, '#login')}>
+                      <ScrlText>Sign In</ScrlText>
+                    </a>
+                  </div>
+                )
+              )}
             </nav>
 
             {/* Animated Hamburger Button */}
@@ -165,14 +196,52 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
               borderTop: '1px solid rgba(255,255,255,0.18)',
               paddingTop: 18,
               display: 'flex',
+              flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
-              fontSize: 12,
-              opacity: 0.85,
+              gap: 12,
+              fontSize: 13,
             }}
           >
-            <span>EVERY EVENT. ONE CHECK.</span>
-            <span style={{ color: '#eaedff', fontWeight: 700 }}>FREE CAMPUS QR</span>
+            {isAuthenticated ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <a
+                  href="#account"
+                  onClick={(e) => handleLink(e, '#account')}
+                  style={{ fontWeight: 700, color: '#eaedff', textDecoration: 'underline' }}
+                >
+                  {user?.full_name || 'Account'}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    logout();
+                  }}
+                  style={{ fontWeight: 700, color: '#ffd7d4' }}
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <a
+                  href="#login"
+                  onClick={(e) => handleLink(e, '#login')}
+                  style={{ fontWeight: 700, color: '#eaedff', textDecoration: 'underline' }}
+                >
+                  Sign In
+                </a>
+                <a
+                  href="#register"
+                  onClick={(e) => handleLink(e, '#register')}
+                  style={{ fontWeight: 700, color: '#ffffff' }}
+                >
+                  Register
+                </a>
+              </div>
+            )}
+            <span style={{ color: '#eaedff', fontWeight: 700, fontSize: 12 }}>FREE CAMPUS QR</span>
           </div>
         </div>
       )}

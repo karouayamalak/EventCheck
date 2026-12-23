@@ -561,3 +561,171 @@ def test_pg_concurrent_category_quota_creation(pg_engine: Engine, pg_session: Se
             {"eid": event_id},
         ).scalar_one()
     assert total_quota == 90
+
+
+def test_pg_concurrent_service_last_category_seat(pg_engine: Engine, pg_session: Session) -> None:
+    """Two participants concurrently reserving the last category seat: exactly one succeeds."""
+    from app.services.ticket_service import TicketConflictError, TicketService
+
+    u1, _club, ev, cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=10,
+        quota=1,
+    )
+    u2 = User(
+        platform_role_id=u1.platform_role_id,
+        email=f"u2_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Participant Two",
+    )
+    pg_session.add(u2)
+    pg_session.commit()
+
+    event_id, cat_id, u1_id, u2_id = ev.id, cat.id, u1.id, u2.id
+    service = TicketService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt(uid: uuid.UUID) -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, uid)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.reserve_ticket(db, event_id=event_id, category_id=cat_id, participant=user)
+            return True
+        except TicketConflictError:
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt, u1_id)
+        f2 = pool.submit(attempt, u2_id)
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        seats, cat_res, ticket_cnt = conn.execute(
+            text(
+                "SELECT e.reserved_seats, c.reserved_count, "
+                "(SELECT COUNT(*) FROM tickets WHERE event_id = :eid) "
+                "FROM events e JOIN ticket_categories c ON c.id = :cid WHERE e.id = :eid"
+            ),
+            {"eid": event_id, "cid": cat_id},
+        ).one()
+    assert (seats, cat_res, ticket_cnt) == (1, 1, 1)
+
+
+def test_pg_concurrent_service_last_event_seat_with_unlimited_category(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Two participants competing for the final event seat via an unlimited category: 1 wins."""
+    from app.services.ticket_service import TicketConflictError, TicketService
+
+    u1, _club, ev, cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=1,
+        quota=None,
+    )
+    u2 = User(
+        platform_role_id=u1.platform_role_id,
+        email=f"u2_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Participant Two",
+    )
+    pg_session.add(u2)
+    pg_session.commit()
+
+    event_id, cat_id, u1_id, u2_id = ev.id, cat.id, u1.id, u2.id
+    service = TicketService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt(uid: uuid.UUID) -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, uid)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.reserve_ticket(db, event_id=event_id, category_id=cat_id, participant=user)
+            return True
+        except TicketConflictError:
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt, u1_id)
+        f2 = pool.submit(attempt, u2_id)
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        seats, cat_res, ticket_cnt = conn.execute(
+            text(
+                "SELECT e.reserved_seats, c.reserved_count, "
+                "(SELECT COUNT(*) FROM tickets WHERE event_id = :eid) "
+                "FROM events e JOIN ticket_categories c ON c.id = :cid WHERE e.id = :eid"
+            ),
+            {"eid": event_id, "cid": cat_id},
+        ).one()
+    assert (seats, cat_res, ticket_cnt) == (1, 1, 1)
+
+
+def test_pg_concurrent_service_same_participant_duplicate(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Same participant making two concurrent reservations gets exactly 1 active ticket."""
+    from app.services.ticket_service import TicketConflictError, TicketService
+
+    u1, _club, ev, cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=10,
+        quota=10,
+    )
+    event_id, cat_id, u1_id = ev.id, cat.id, u1.id
+    service = TicketService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt() -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, u1_id)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.reserve_ticket(db, event_id=event_id, category_id=cat_id, participant=user)
+            return True
+        except TicketConflictError:
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt)
+        f2 = pool.submit(attempt)
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        seats, cat_res, ticket_cnt = conn.execute(
+            text(
+                "SELECT e.reserved_seats, c.reserved_count, "
+                "(SELECT COUNT(*) FROM tickets WHERE event_id = :eid) "
+                "FROM events e JOIN ticket_categories c ON c.id = :cid WHERE e.id = :eid"
+            ),
+            {"eid": event_id, "cid": cat_id},
+        ).one()
+    assert (seats, cat_res, ticket_cnt) == (1, 1, 1)

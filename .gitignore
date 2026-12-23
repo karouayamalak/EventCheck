@@ -44,6 +44,3 @@ build/
 dist/
 *.egg-info/
 .eggs/
-
-# Separate local frontend repository (independent Git repo)
-/frontend/

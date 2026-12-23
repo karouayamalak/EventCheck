@@ -1,0 +1,440 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+import { Preloader } from './components/Preloader';
+import { Header } from './components/Header';
+import { HeroSection } from './components/HeroSection';
+import { AboutWheelSection } from './components/AboutWheelSection';
+import { SkylineCountdownSection } from './components/SkylineCountdownSection';
+import { ScheduleSection } from './components/ScheduleSection';
+import { EventMapSection } from './components/EventMapSection';
+import { NewsSection } from './components/NewsSection';
+import { ContactSection } from './components/ContactSection';
+import { FooterSection } from './components/FooterSection';
+import { ClubPage } from './components/ClubPage';
+
+gsap.registerPlugin(ScrollTrigger);
+
+function getClubSlugFromHash() {
+  const hash = window.location.hash || '';
+  const m = hash.match(/^#club\/([a-z0-9-]+)$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+export function App() {
+  const [activeClubSlug, setActiveClubSlug] = useState(() => getClubSlugFromHash());
+  const [loaded, setLoaded] = useState(false);
+  const [headerClipped, setHeaderClipped] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [docInverted, setDocInverted] = useState(false);
+  const [sectionInverted, setSectionInverted] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const lenisRef = useRef(null);
+  const headerRef = useRef(null);
+  const logoZoomRef = useRef(null);
+
+  const aboutRef = useRef(null);
+  const leftWheelRef = useRef(null);
+  const rightWheelRef = useRef(null);
+  const galleryTrackRef = useRef(null);
+
+  const countdownRef = useRef(null);
+  const topCurtainRef = useRef(null);
+  const bottomCurtainRef = useRef(null);
+
+  const scheduleRef = useRef(null);
+  const mapRef = useRef(null);
+  const newsRef = useRef(null);
+  const contactRef = useRef(null);
+  const footerRef = useRef(null);
+
+  // Sync browser back/forward navigation with #club/:slug
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveClubSlug(getClubSlugFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const openClubPage = useCallback((slug) => {
+    window.location.hash = `#club/${slug}`;
+    setActiveClubSlug(slug);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const backToLanding = useCallback(() => {
+    if (window.location.hash.startsWith('#club/')) {
+      window.history.pushState('', document.title, window.location.pathname + window.location.search);
+    }
+    setActiveClubSlug(null);
+    setDocInverted(false);
+    setHeaderClipped(false);
+    setHeaderHidden(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setTimeout(() => ScrollTrigger.refresh(), 60);
+  }, []);
+
+  useEffect(() => {
+    if (activeClubSlug) return;
+
+    const lenis = new Lenis({
+      lerp: 0.09,
+      smoothWheel: true,
+    });
+    lenisRef.current = lenis;
+    lenis.on('scroll', ScrollTrigger.update);
+
+    const tick = (time) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(tick);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, [activeClubSlug]);
+
+  useEffect(() => {
+    if (!lenisRef.current || activeClubSlug) return;
+    if (!loaded) {
+      lenisRef.current.stop();
+    } else {
+      lenisRef.current.start();
+      ScrollTrigger.refresh();
+    }
+  }, [loaded, activeClubSlug]);
+
+  useEffect(() => {
+    if (activeClubSlug) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add('(min-width: 1024px)', () => {
+      const getLogoMax = () => Math.min(window.innerWidth * 0.96, window.innerHeight * 1.6);
+
+      gsap.fromTo(
+        logoZoomRef.current,
+        {
+          width: () => getLogoMax(),
+          x: 0,
+        },
+        {
+          width: 180,
+          x: 0,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 0,
+            end: () => Math.max(460, window.innerHeight * 0.9),
+            scrub: 0.15,
+            invalidateOnRefresh: true,
+            onLeave: () => setHeaderClipped(true),
+            onEnterBack: () => setHeaderClipped(false),
+          },
+        }
+      );
+
+      gsap.fromTo(
+        leftWheelRef.current,
+        { xPercent: 0 },
+        {
+          xPercent: 28,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: aboutRef.current,
+            start: 'top bottom',
+            end: '40% center',
+            scrub: true,
+          },
+        }
+      );
+      gsap.fromTo(
+        leftWheelRef.current?.querySelector('img, svg'),
+        { rotate: 0 },
+        {
+          rotate: 120,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: aboutRef.current,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+          },
+        }
+      );
+
+      gsap.fromTo(
+        rightWheelRef.current,
+        { xPercent: 0 },
+        {
+          xPercent: -28,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: aboutRef.current,
+            start: 'top bottom',
+            end: '40% center',
+            scrub: true,
+          },
+        }
+      );
+      gsap.fromTo(
+        rightWheelRef.current?.querySelector('img, svg'),
+        { rotate: 0 },
+        {
+          rotate: -120,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: aboutRef.current,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+          },
+        }
+      );
+
+      gsap.to(galleryTrackRef.current, {
+        xPercent: -28,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '.s2-2',
+          start: '45% bottom',
+          end: 'bottom top',
+          scrub: 0.5,
+        },
+      });
+    });
+
+    mm.add('(max-width: 1023.98px)', () => {
+      const getMobLogoWidth = () => Math.min(window.innerWidth - 32, 360);
+      const getMobCenterX = () => {
+        const parentLeft =
+          logoZoomRef.current?.parentElement?.getBoundingClientRect().left ?? 16;
+        return (window.innerWidth - getMobLogoWidth()) / 2 - parentLeft;
+      };
+
+      gsap.fromTo(
+        logoZoomRef.current,
+        {
+          width: () => getMobLogoWidth(),
+          x: () => getMobCenterX(),
+          y: () => '28vh',
+        },
+        {
+          width: 112,
+          x: 0,
+          y: 0,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 0,
+            end: () => Math.max(360, window.innerHeight * 0.85),
+            scrub: 0.15,
+            invalidateOnRefresh: true,
+            onLeave: () => setHeaderClipped(true),
+            onEnterBack: () => setHeaderClipped(false),
+          },
+        }
+      );
+
+      gsap.fromTo(
+        rightWheelRef.current?.querySelector('img, svg'),
+        { rotate: 0 },
+        {
+          rotate: 140,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: aboutRef.current,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+          },
+        }
+      );
+    });
+
+    const ctx = gsap.context(() => {
+      ScrollTrigger.create({
+        trigger: aboutRef.current,
+        start: '38% center',
+        end: 'bottom top',
+        onEnter: () => setActiveSlide(1),
+        onLeaveBack: () => setActiveSlide(0),
+      });
+
+      ScrollTrigger.create({
+        trigger: aboutRef.current,
+        start: '55% center',
+        end: 'bottom top',
+        onEnter: () => {
+          setDocInverted(true);
+          setSectionInverted(true);
+        },
+        onLeave: () => {
+          setDocInverted(false);
+          setSectionInverted(false);
+        },
+        onEnterBack: () => {
+          setDocInverted(true);
+          setSectionInverted(true);
+        },
+        onLeaveBack: () => {
+          setDocInverted(false);
+          setSectionInverted(false);
+        },
+      });
+
+      gsap.fromTo(
+        topCurtainRef.current,
+        { height: '0%' },
+        {
+          height: '100%',
+          ease: 'none',
+          scrollTrigger: {
+            trigger: countdownRef.current,
+            start: 'top 95%',
+            end: 'top 14%',
+            scrub: true,
+          },
+        }
+      );
+
+      gsap.to(bottomCurtainRef.current, {
+        height: '0%',
+        ease: 'none',
+        scrollTrigger: {
+          trigger: scheduleRef.current,
+          start: 'top 92%',
+          end: 'top 22%',
+          scrub: true,
+        },
+      });
+
+      gsap.utils.toArray('.s4-4').forEach((row) => {
+        gsap.from(row, {
+          y: 24,
+          opacity: 0,
+          duration: 0.5,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: row,
+            start: 'top 92%',
+            once: true,
+          },
+        });
+      });
+
+      ScrollTrigger.create({
+        trigger: mapRef.current,
+        start: 'top 115px',
+        end: 'bottom 115px',
+        onEnter: () => setDocInverted(true),
+        onLeave: () => setDocInverted(false),
+        onEnterBack: () => setDocInverted(true),
+        onLeaveBack: () => setDocInverted(false),
+      });
+
+      ScrollTrigger.create({
+        trigger: contactRef.current,
+        start: 'top 115px',
+        end: 'bottom 115px',
+        onEnter: () => setDocInverted(true),
+        onLeave: () => setDocInverted(false),
+        onEnterBack: () => setDocInverted(true),
+        onLeaveBack: () => setDocInverted(false),
+      });
+
+      ScrollTrigger.create({
+        trigger: footerRef.current,
+        start: 'top top',
+        onEnter: () => setHeaderHidden(true),
+        onLeaveBack: () => setHeaderHidden(false),
+      });
+    });
+
+    return () => {
+      mm.revert();
+      ctx.revert();
+    };
+  }, [activeClubSlug]);
+
+  useEffect(() => {
+    if (aboutRef.current) {
+      aboutRef.current.classList.toggle('invert', sectionInverted);
+    }
+  }, [sectionInverted]);
+
+  const handleNavigate = useCallback((selector) => {
+    const target = document.querySelector(selector);
+    if (!target) return;
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, { duration: 1.1 });
+    } else {
+      target.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
+
+  if (activeClubSlug) {
+    return (
+      <ClubPage
+        clubSlug={activeClubSlug}
+        onBack={backToLanding}
+        onSelectClub={openClubPage}
+      />
+    );
+  }
+
+  return (
+    <div className={`document ${docInverted ? 'invert' : ''}`}>
+      {!loaded && <Preloader onComplete={() => setLoaded(true)} />}
+
+      <Header
+        headerRef={headerRef}
+        logoZoomRef={logoZoomRef}
+        clipped={headerClipped}
+        hidden={headerHidden}
+        inverted={docInverted}
+        onNavigate={handleNavigate}
+      />
+
+      <main>
+        <HeroSection />
+
+        <AboutWheelSection
+          sectionRef={aboutRef}
+          leftWheelRef={leftWheelRef}
+          rightWheelRef={rightWheelRef}
+          galleryTrackRef={galleryTrackRef}
+          activeSlide={activeSlide}
+        />
+
+        <SkylineCountdownSection
+          sectionRef={countdownRef}
+          topCurtainRef={topCurtainRef}
+          bottomCurtainRef={bottomCurtainRef}
+        />
+
+        <ScheduleSection sectionRef={scheduleRef} onOpenClub={openClubPage} />
+
+        <EventMapSection sectionRef={mapRef} />
+
+        <NewsSection sectionRef={newsRef} />
+
+        <ContactSection sectionRef={contactRef} />
+      </main>
+
+      <FooterSection
+        footerRef={footerRef}
+        onNavigate={handleNavigate}
+        onOpenClub={openClubPage}
+      />
+    </div>
+  );
+}
+
+export default App;

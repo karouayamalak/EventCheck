@@ -1,0 +1,746 @@
+/* =========================================================================
+   RASA CLUB — Playful Zine / Scrapbook Editorial Design
+   Inspired by bold tilted checkerboards, A+ trading cards & flame.png palette
+   ========================================================================= */
+
+.rasa-page {
+  min-height: 100vh;
+  background-color: #7d200a;
+  background-image:
+    radial-gradient(circle at 14% 10%, rgba(232, 99, 27, 0.35) 0%, transparent 45%),
+    radial-gradient(circle at 88% 72%, rgba(249, 240, 198, 0.08) 0%, transparent 42%);
+  color: #f9f0c6;
+  font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: clip;
+  position: relative;
+}
+
+.rasa-chunky {
+  font-family: 'Anton', 'Antonio', Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.94;
+}
+
+.rasa-mono {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rasa-wrap {
+  width: min(1160px, calc(100% - 36px));
+  margin: 0 auto;
+}
+
+/* Sticky Zine Header */
+.rasa-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  background: rgba(102, 24, 7, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 3px solid #160c08;
+}
+
+.rasa-topbar-inner {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.rasa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2.5px solid #160c08;
+  background: #f9f0c6;
+  color: #160c08;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #160c08;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.rasa-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #160c08;
+  background: #fff7d9;
+}
+
+.rasa-btn--flame {
+  background: #e8631b;
+  color: #ffffff;
+}
+
+.rasa-btn--flame:hover {
+  background: #f4742d;
+}
+
+.rasa-btn--sky {
+  background: #8eb1e6;
+  color: #160c08;
+}
+
+.rasa-btn--sky:hover {
+  background: #a4c3f0;
+}
+
+/* Club Switcher Strip */
+.rasa-switcher {
+  border-bottom: 2.5px solid #160c08;
+  background: #5f1605;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rasa-switcher-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  width: max-content;
+  min-width: 100%;
+}
+
+.rasa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2px solid #160c08;
+  background: #f9f0c6;
+  color: #160c08;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease;
+}
+
+.rasa-chip:hover {
+  transform: translateY(-1px);
+}
+
+.rasa-chip.is-active {
+  background: #e8631b;
+  color: #ffffff;
+}
+
+/* =========================================================================
+   HERO — Tilted Checkerboard Scrapbook Board + PNG Stickers
+   ========================================================================= */
+.rasa-hero {
+  position: relative;
+  padding: 40px 0 68px;
+  overflow: hidden;
+  border-bottom: 3px solid #160c08;
+}
+
+/* Tilted Periwinkle & Cream Checkerboard Band (echoing reference!) */
+.rasa-checker-bg {
+  position: absolute;
+  top: 38px;
+  left: -8%;
+  right: -8%;
+  height: 360px;
+  transform: rotate(-7deg);
+  background-color: #f9f0c6;
+  background-image:
+    linear-gradient(45deg, #8eb1e6 25%, transparent 25%),
+    linear-gradient(-45deg, #8eb1e6 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8eb1e6 75%),
+    linear-gradient(-45deg, transparent 75%, #8eb1e6 75%);
+  background-size: 110px 110px;
+  background-position: 0 0, 0 55px, 55px -55px, -55px 0;
+  border-top: 4px solid #160c08;
+  border-bottom: 4px solid #160c08;
+  opacity: 0.92;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.rasa-hero-grid {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.95fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.rasa-hero-panel {
+  background: #7d200a;
+  border: 3.5px solid #160c08;
+  border-radius: 24px;
+  padding: 28px 30px;
+  box-shadow: 8px 8px 0 #160c08;
+}
+
+.rasa-sticker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f9f0c6;
+  color: #160c08;
+  border: 2.5px solid #160c08;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 #160c08;
+  transform: rotate(-2deg);
+  margin-bottom: 14px;
+}
+
+.rasa-hero-title {
+  margin: 0;
+  font-size: clamp(50px, 7.2vw, 96px);
+  color: #f9f0c6;
+  text-shadow: 4px 4px 0 #160c08;
+}
+
+.rasa-hero-title span {
+  color: #e8631b;
+}
+
+.rasa-hero-bio {
+  margin: 14px 0 20px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #fff6dc;
+}
+
+.rasa-stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.rasa-stat-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #5f1605;
+  border: 2px solid #160c08;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f9f0c6;
+}
+
+.rasa-stat-pill strong {
+  color: #ffb84d;
+}
+
+/* Right Scrapbook Collage Cluster */
+.rasa-hero-collage {
+  position: relative;
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rasa-logo-sticker {
+  position: relative;
+  z-index: 4;
+  width: 174px;
+  height: 174px;
+  border-radius: 50%;
+  background: #f9f0c6;
+  border: 3.5px solid #160c08;
+  box-shadow: 6px 6px 0 #160c08;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-4deg);
+}
+
+.rasa-logo-sticker img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.rasa-hero-cutout {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(4px 6px 0 rgba(22, 12, 8, 0.45));
+}
+
+/* =========================================================================
+   CREATIVE ZINE STAGE — Full Blue & Beige Checkerboard Piano + Scrapbook
+   ========================================================================= */
+.rasa-zine-section {
+  position: relative;
+  padding: 58px 0 68px;
+  background-color: #f9f0c6;
+  background-image:
+    linear-gradient(45deg, #8eb1e6 25%, transparent 25%),
+    linear-gradient(-45deg, #8eb1e6 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8eb1e6 75%),
+    linear-gradient(-45deg, transparent 75%, #8eb1e6 75%);
+  background-size: 120px 120px;
+  background-position: 0 0, 0 60px, 60px -60px, -60px 0;
+  border-bottom: 3.5px solid #160c08;
+  color: #160c08;
+}
+
+.rasa-section-head {
+  text-align: center;
+  max-width: 660px;
+  margin: 0 auto 38px;
+}
+
+.rasa-circle-title {
+  display: inline-block;
+  padding: 12px 32px;
+  border-radius: 999px;
+  background: #f9f0c6;
+  color: #7d200a;
+  border: 3.5px solid #160c08;
+  box-shadow: 6px 6px 0 #160c08;
+  font-size: clamp(30px, 4.4vw, 52px);
+  transform: rotate(-1.5deg);
+  margin: 0 0 14px;
+}
+
+.rasa-section-sub-pill {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 2.5px solid #160c08;
+  box-shadow: 4px 4px 0 #160c08;
+  font-size: 14px;
+  font-weight: 700;
+  color: #160c08;
+}
+
+/* Full-width Blue & Beige Piano Soundstage */
+.rasa-piano-stage {
+  background: #7d200a;
+  color: #f9f0c6;
+  border: 3.5px solid #160c08;
+  border-radius: 24px;
+  padding: 26px 28px;
+  box-shadow: 8px 8px 0 #160c08;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) auto;
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 34px;
+}
+
+/* Asymmetric Scrapbook Spread below the Piano Stage */
+.rasa-scrap-spread {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 26px;
+  align-items: start;
+}
+
+.rasa-scrap-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.rasa-zine-card {
+  background: #f9f0c6;
+  color: #160c08;
+  border: 3.5px solid #160c08;
+  border-radius: 20px;
+  padding: 22px 24px;
+  box-shadow: 7px 7px 0 #160c08;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+}
+
+.rasa-zine-card--tilt-left {
+  transform: rotate(-1.1deg);
+  background: #fff9e2;
+}
+
+.rasa-zine-card--tilt-right {
+  transform: rotate(1deg);
+  background: #ffe3cc;
+}
+
+.rasa-zine-card--sky {
+  background: #dce9fc;
+  transform: rotate(-0.8deg);
+}
+
+.rasa-card-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #8eb1e6;
+  border: 2px solid #160c08;
+  font-size: 12px;
+  font-weight: 800;
+  color: #160c08;
+}
+
+.rasa-card-top-strip--flame {
+  background: #e8631b;
+  color: #ffffff;
+}
+
+.rasa-card-title {
+  margin: 4px 0 6px;
+  font-size: 28px;
+  color: #160c08;
+}
+
+.rasa-card-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #36251d;
+}
+
+.rasa-art-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.rasa-png-cutout {
+  height: 140px;
+  width: auto;
+  max-width: 185px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(3px 5px 0 rgba(22, 12, 8, 0.25));
+}
+
+/* Interactive Playable Piano Keyboard */
+.rasa-piano {
+  position: relative;
+  display: flex;
+  height: 132px;
+  background: #160c08;
+  padding: 8px 8px 10px;
+  border-radius: 14px;
+  gap: 5px;
+  user-select: none;
+  border: 2px solid #f9f0c6;
+}
+
+.rasa-key-white {
+  flex: 1;
+  background: #f9f0c6;
+  border: 2px solid #160c08;
+  border-radius: 0 0 9px 9px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #160c08;
+  cursor: pointer;
+}
+
+.rasa-key-white:active,
+.rasa-key-white.is-playing {
+  background: #8eb1e6;
+  transform: translateY(3px);
+}
+
+.rasa-key-black-wrap {
+  position: relative;
+  width: 0;
+  z-index: 3;
+}
+
+.rasa-key-black {
+  position: absolute;
+  top: 0;
+  left: -13px;
+  width: 24px;
+  height: 76px;
+  background: #1f1410;
+  border: 2px solid #160c08;
+  border-radius: 0 0 7px 7px;
+  cursor: pointer;
+}
+
+.rasa-key-black:active,
+.rasa-key-black.is-playing {
+  background: #e8631b;
+}
+
+/* Interactive Mini Chessboard */
+.rasa-chess-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.rasa-board {
+  display: grid;
+  grid-template-columns: repeat(6, 30px);
+  grid-template-rows: repeat(6, 30px);
+  border: 3px solid #160c08;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.rasa-sq {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.rasa-sq.is-light {
+  background: #f9f0c6;
+}
+
+.rasa-sq.is-dark {
+  background: #c44a1d;
+  color: #ffffff;
+}
+
+.rasa-sq.is-selected {
+  background: #8eb1e6 !important;
+  color: #160c08 !important;
+}
+
+/* Color Swatches */
+.rasa-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.rasa-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid #160c08;
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.rasa-swatch.is-active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px #ffffff;
+}
+
+/* =========================================================================
+   UPCOMING EVENTS — "A+ EVENT" Trading Card Style
+   ========================================================================= */
+.rasa-events-section {
+  padding: 64px 0 72px;
+  background: #5f1605;
+  border-top: 3px solid #160c08;
+  border-bottom: 3px solid #160c08;
+}
+
+.rasa-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
+.rasa-filter-pill {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2.5px solid #160c08;
+  background: #f9f0c6;
+  color: #160c08;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #160c08;
+}
+
+.rasa-filter-pill.is-active {
+  background: #e8631b;
+  color: #ffffff;
+}
+
+.rasa-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 22px;
+}
+
+.rasa-event-card {
+  background: #f9f0c6;
+  color: #160c08;
+  border: 3px solid #160c08;
+  border-radius: 18px;
+  padding: 18px 20px 22px;
+  box-shadow: 6px 6px 0 #160c08;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rasa-event-card.is-past {
+  opacity: 0.72;
+}
+
+.rasa-seat-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #e2d5a4;
+  border: 1.5px solid #160c08;
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+.rasa-seat-bar-fill {
+  height: 100%;
+  background: #e8631b;
+}
+
+/* =========================================================================
+   SCRAPBOOK GALLERY STICKER CARDS
+   ========================================================================= */
+.rasa-gallery-section {
+  padding: 68px 0 80px;
+}
+
+.rasa-sticker-wall {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 28px;
+}
+
+.rasa-trading-card {
+  width: min(300px, 100%);
+  background: #f9f0c6;
+  color: #160c08;
+  border: 3px solid #160c08;
+  border-radius: 16px;
+  padding: 12px 12px 16px;
+  box-shadow: 6px 6px 0 #160c08;
+  transform: rotate(var(--card-tilt, 0deg));
+  transition: transform 0.2s ease;
+}
+
+.rasa-trading-card:hover {
+  transform: rotate(0deg) translateY(-4px);
+}
+
+.rasa-trading-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #8eb1e6;
+  border: 2px solid #160c08;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.rasa-trading-window {
+  height: 165px;
+  border-radius: 10px;
+  border: 2px dashed #160c08;
+  background: #fff9e2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+/* Footer */
+.rasa-footer {
+  border-top: 3px solid #160c08;
+  background: #5f1605;
+  padding: 32px 0;
+}
+
+.rasa-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* Modal */
+.rasa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(22, 12, 8, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.rasa-modal {
+  width: min(510px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #f9f0c6;
+  border: 3.5px solid #160c08;
+  border-radius: 22px;
+  padding: 26px;
+  color: #160c08;
+  box-shadow: 8px 8px 0 #160c08;
+}
+
+.rasa-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 2px solid #160c08;
+  background: #ffffff;
+  color: #160c08;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+@media (max-width: 900px) {
+  .rasa-hero-grid,
+  .rasa-piano-stage,
+  .rasa-scrap-spread {
+    grid-template-columns: 1fr;
+  }
+
+  .rasa-art-flex {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

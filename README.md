@@ -10,7 +10,7 @@
 
 Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event entrances, EventCheck is designed around **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
 
-> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations) and Milestone 2 (Authentication, JWT & RBAC Foundation) implemented.
+> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations), Milestone 2 (Authentication, JWT & RBAC Foundation), and Milestone 3 (Club, Event Lifecycle & Ticket Category Management) implemented.
 >
 > The workflows and architecture described in this README represent the intended platform design unless explicitly marked as implemented in the current implementation-status section.
 >
@@ -56,7 +56,7 @@ A single `User` account can hold different responsibilities across contexts with
 | **Event Organizer** | Per-event (`EventOrganizer` + `OrganizerPermission`) | Receives explicit event-level permissions: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, and `EXPORT_PARTICIPANTS`. Access requires both an active event assignment and the relevant permission. |
 | **Participant** | Self-scoped | Intended to browse published events, reserve tickets, submit hackathon applications, accept invitations, view personal QR tickets, and receive notifications. |
 
-**Current implementation:** The authentication and reusable authorization foundation is implemented. Full club and event management operations are not yet implemented.
+**Current implementation:** The authentication, reusable authorization foundation, and club/event/category management APIs are implemented. Dynamic forms, ticket reservations, hackathon team applications, QR check-in, and organizer permission endpoints are not yet implemented.
 
 ---
 
@@ -203,9 +203,12 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Authentication & JWT** | Implemented | Argon2 password hashing, JWT creation and validation, registration, login, and current-user endpoint. |
 | **Authorization Foundation** | Implemented | Reusable university-admin, club-manager, event-permission, and resource-ownership checks. |
 | **Backend CI** | Implemented | `.github/workflows/backend-ci.yml` runs Ruff, Black, and pytest. |
-| **Clubs, Events, Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming development milestones. |
+| **Club Management** | Implemented | Club CRUD, admin status updates (`PENDING`/`ACTIVE`/`SUSPENDED`), and club manager assignment/deactivation. |
+| **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
+| **Dynamic Forms, Reservations & QR Check-In** | Not yet implemented | Planned for upcoming development milestones. |
+| **Hackathon Team Applications & Invitations** | Not yet implemented | Planned for upcoming development milestones. |
 | **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
-| **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned. |
+| **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
 | **Public Application Deployment** | Not yet completed | Deployment architecture and hosting choices are documented for a later milestone. |
 
 ### Layered Architecture
@@ -293,16 +296,37 @@ Available endpoints:
 
 - **`GET /api/v1/auth/me`** — Protected endpoint requiring `Authorization: Bearer <token>`. Validates the JWT signature, expiration, UUID `sub` claim, and active user status. Returns the authenticated user's public information without exposing `password_hash`.
 
+### Implemented Club Management Endpoints (`/api/v1/clubs`)
+
+- **`POST /api/v1/clubs`** — Create a club (`UNIVERSITY_ADMIN` only; `409` on duplicate name/slug).
+- **`GET /api/v1/clubs`** — List `ACTIVE` clubs publicly, or filter across all statuses as `UNIVERSITY_ADMIN`.
+- **`GET /api/v1/clubs/{club_id}`** — Retrieve an `ACTIVE` club publicly, or any club as `UNIVERSITY_ADMIN` or an active `MANAGER` of that club.
+- **`PATCH /api/v1/clubs/{club_id}`** — Update club profile (`name`, `description`, `logo_url`) as owning `Club Manager` or `UNIVERSITY_ADMIN`.
+- **`PATCH /api/v1/clubs/{club_id}/status`** — Update administrative status (`PENDING`, `ACTIVE`, `SUSPENDED`) as `UNIVERSITY_ADMIN` only.
+- **`GET /api/v1/clubs/{club_id}/managers`** — List active manager memberships (owning `Club Manager` or `UNIVERSITY_ADMIN`).
+- **`POST /api/v1/clubs/{club_id}/managers`** — Assign or reactivate a user as club `MANAGER` (`UNIVERSITY_ADMIN` only).
+- **`DELETE /api/v1/clubs/{club_id}/managers/{user_id}`** — Deactivate a club manager membership (`UNIVERSITY_ADMIN` only).
+
+### Implemented Event & Ticket Category Endpoints (`/api/v1`)
+
+- **`POST /api/v1/clubs/{club_id}/events`** — Create a `DRAFT` event under an `ACTIVE` club (owning `Club Manager` or `UNIVERSITY_ADMIN`). `TEAM` events automatically receive a dedicated `Standard` ticket category in the same transaction.
+- **`GET /api/v1/events`** — List `PUBLISHED` events publicly (filterable by `club_id`, `registration_type`), or non-published events for owning club managers and `UNIVERSITY_ADMIN`.
+- **`GET /api/v1/events/{event_id}`** — Retrieve a `PUBLISHED` event publicly, or any event as owning `Club Manager` or `UNIVERSITY_ADMIN`.
+- **`PATCH /api/v1/events/{event_id}`** — Update event details, dates (`registration_deadline <= starts_at < ends_at`), capacity, team size bounds, or `registration_status` inside a row-locked transaction (`registration_type` is immutable; cancelled/completed events cannot reopen registration).
+- **`POST /api/v1/events/{event_id}/publish`** — Transition `DRAFT -> PUBLISHED` (requires at least one active ticket category).
+- **`POST /api/v1/events/{event_id}/cancel`** — Transition `DRAFT` or `PUBLISHED` to `CANCELLED` and close registration.
+- **`GET /api/v1/events/{event_id}/categories`** — List ticket categories for an event.
+- **`POST /api/v1/events/{event_id}/categories`** — Create a ticket category (`quota > 0` or `null` for unlimited) under a parent `Event` `FOR UPDATE` lock; enforces case-insensitive uniqueness and ensures active finite quotas do not exceed `Event.capacity`.
+- **`PATCH /api/v1/events/{event_id}/categories/{category_id}`** — Update category name, quota, or `is_active`; prevents reducing quota below `reserved_count`, deactivating the last active category while registration is `OPEN`, or renaming/deactivating the `TEAM` `Standard` category.
+
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 
 The current authorization foundation provides:
 
 - **`require_university_admin`** — Requires the `UNIVERSITY_ADMIN` platform role.
 - **`require_club_manager`** — Requires an administrator or an active `ClubMembership` with `role=MANAGER` for the requested club.
-- **`require_event_permission(permission_code)`** — Requires an active `EventOrganizer` assignment for the requested event and the exact permission code: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, or `EXPORT_PARTICIPANTS`.
+- **`require_event_permission(permission_code)`** — Requires an active `EventOrganizer` assignment for the requested event and the exact permission code: `SCAN_TICKETS`, `VIEW_PARTICIPANTS`, `VIEW_FORM_RESPONSES`, `VIEW_ATTENDANCE`, or `EXPORT_PARTICIPANTS` (ready for upcoming event-operations and QR check-in endpoints).
 - **`ensure_resource_owner`** — Checks that the authenticated user's ID matches the resource owner ID.
-
-These are reusable authorization foundations. Full club and event API routes that apply them to the complete application workflows remain future work.
 
 ### Running Quality Checks & Tests
 

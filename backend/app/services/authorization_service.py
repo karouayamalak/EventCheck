@@ -57,7 +57,21 @@ class AuthorizationService:
         event_id: uuid.UUID,
         permission_code: PermissionCode,
     ) -> None:
-        """Ensure the user is an active organizer for event_id with the required permission."""
+        """Allow University Admin, owning Club Manager, or active Organizer with permission."""
+        if self.is_university_admin(user):
+            return
+
+        event_club_id = self.authorization_repository.get_event_club_id(db, event_id)
+        if (
+            event_club_id is not None
+            and self.authorization_repository.has_active_club_manager_membership(
+                db,
+                user_id=user.id,
+                club_id=event_club_id,
+            )
+        ):
+            return
+
         if not self.authorization_repository.has_event_organizer_permission(
             db,
             user_id=user.id,

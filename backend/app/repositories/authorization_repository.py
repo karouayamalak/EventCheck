@@ -4,12 +4,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.enums import ClubRole, PermissionCode
-from app.models.events import EventOrganizer, OrganizerPermission, Permission
+from app.models.events import Event, EventOrganizer, OrganizerPermission, Permission
 from app.models.identity import ClubMembership
 
 
 class AuthorizationRepository:
     """Data-access queries for club-scoped and event-scoped authorization checks."""
+
+    def get_event_club_id(self, db: Session, event_id: uuid.UUID) -> uuid.UUID | None:
+        """Return the owning club_id for event_id, or None if the event does not exist."""
+        stmt = select(Event.club_id).where(Event.id == event_id)
+        return db.scalar(stmt)
 
     def has_active_club_manager_membership(
         self,

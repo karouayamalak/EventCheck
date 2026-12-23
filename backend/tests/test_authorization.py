@@ -361,6 +361,28 @@ def test_event_organizer_assignment_and_granular_permissions(
         ).status_code
         == 403
     )
+    # University Admin and owning Club Manager A can scan event_a; Manager A denied event_b
+    assert (
+        client.post(
+            f"/events/{ids['event_a']}/scan",
+            headers=_auth_header(ids["admin"]),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/events/{ids['event_a']}/scan",
+            headers=_auth_header(ids["manager_a"]),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/events/{ids['event_b']}/scan",
+            headers=_auth_header(ids["manager_a"]),
+        ).status_code
+        == 403
+    )
 
 
 def test_participant_resource_ownership(

@@ -28,6 +28,7 @@ Instead of relying on fragmented registration forms, manual spreadsheets, and un
 6. [UML Architecture & Visual Diagrams](#6-uml-architecture--visual-diagrams)
 7. [Backend Setup, Architecture & Current Status](#7-backend-setup-architecture--current-status)
 8. [Repository Structure](#8-repository-structure)
+9. [Project Management & Kanban](#9-project-management--kanban)
 
 ---
 
@@ -413,6 +414,17 @@ EventCheck/
 ```
 
 For the full **Requirements-to-UML Traceability Matrix**, diagram source-of-truth details, and instructions for editing or re-rendering PlantUML diagrams, see [`docs/uml/README.md`](docs/uml/README.md).
+
+---
+
+## 9. Project Management & Kanban
+
+EventCheck development is organized using a Kanban workflow to coordinate milestones across the team.
+
+- **Board Columns:** Tasks are tracked through **Backlog**, **To Do**, **In Progress**, **In Review**, and **Done**.
+- **Milestone Structure:** Each milestone contains detailed implementation tasks and clear team responsibilities.
+- **Engineering Traceability:** Development progress is tracked through feature Git branches, conventional commits, pull requests, code reviews, and automated testing.
+- **Trello Board:** [View the EventCheck Development Board](https://trello.com/b/RMYIJS7W/eventcheck-development-project-management)
 
 ---
 

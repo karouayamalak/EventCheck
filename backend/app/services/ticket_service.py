@@ -8,6 +8,7 @@ from app.core.security import create_qr_token, hash_qr_token
 from app.models.enums import (
     CapacityType,
     EventStatus,
+    NotificationType,
     RegistrationStatus,
     RegistrationType,
     TicketStatus,
@@ -24,6 +25,7 @@ from app.schemas.ticket import (
     TicketWithQRResponse,
 )
 from app.services.authorization_service import AuthorizationService
+from app.services.notification_service import NotificationService
 
 
 class TicketNotFoundError(Exception):
@@ -76,10 +78,12 @@ class TicketService:
         ticket_repository: TicketRepository | None = None,
         event_repository: EventRepository | None = None,
         authorization_service: AuthorizationService | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self.ticket_repository = ticket_repository or TicketRepository()
         self.event_repository = event_repository or EventRepository()
         self.authorization_service = authorization_service or AuthorizationService()
+        self.notification_service = notification_service or NotificationService()
 
     def reserve_ticket(
         self,
@@ -154,6 +158,16 @@ class TicketService:
                 participant_id=participant.id,
                 holder_email=participant.email,
                 qr_token_hash=qr_token_hash,
+            )
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="Ticket",
+                aggregate_id=ticket.id,
+                notification_type=NotificationType.RESERVATION_CONFIRMED,
+                recipient_user_ids=[participant.id],
+                title=f"Reservation confirmed: {event.title}",
+                message=f"Your ticket for {event.title} ({category.name}) is confirmed.",
             )
             db.commit()
         except (TicketNotFoundError, TicketConflictError):

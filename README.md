@@ -10,7 +10,7 @@
 
 Instead of relying on fragmented registration forms, manual spreadsheets, and unverified screenshots at event entrances, EventCheck is designed around **atomic capacity guarantees**, **granular role-based access control (RBAC)**, **cryptographically signed single-use QR tickets**, and **distinct registration workflows** for conferences and hackathons.
 
-> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations), Milestone 2 (Authentication, JWT & RBAC Foundation), Milestone 3 (Club, Event Lifecycle & Ticket Category Management), and Milestone 4 (Individual Ticket Reservations & QR Token Security) implemented.
+> **Current Repository Phase:** Milestone 1 (Database & Alembic Migrations), Milestone 2 (Authentication, JWT & RBAC Foundation), Milestone 3 (Club, Event Lifecycle & Ticket Category Management), Milestone 4 (Individual Ticket Reservations & QR Token Security), Milestone 5 (Hackathon Team Management), Milestone 6 (QR Scanner & Attendance), and Milestone 7 (Dynamic Registration Forms & Notifications / Transactional Outbox) implemented.
 >
 > The workflows and architecture described in this README represent the intended platform design unless explicitly marked as implemented in the current implementation-status section.
 >
@@ -208,9 +208,10 @@ Illustrates the **target deployment architecture**, including client browsers, V
 | **Event Lifecycle & Ticket Categories** | Implemented | Event creation under active clubs, visibility rules, publish/cancel lifecycle, and row-locked category quota management. |
 | **Individual Ticket Reservations & QR Signing** | Implemented | Atomic `INDIVIDUAL` event reservations, cancellation with counter integrity, participant ticket listing/retrieval, and HMAC-SHA256 QR token signing with SHA-256 hash storage. |
 | **QR Check-In Scanner, Organizers & Attendance** | Implemented | Event organizer permission management (`SCAN_TICKETS`, `VIEW_ATTENDANCE`), atomic single-use QR check-in (`POST /check-in`), paginated attendance logs, and database-aggregated attendance statistics. |
-| **Dynamic Registration Forms** | Not yet implemented | Planned for an upcoming development milestone. |
+| **Dynamic Registration Forms** | Implemented | Versioned event registration forms (`FieldType`: `TEXT` with `validation_rules_json`, `EMAIL`, `NUMBER`, `DROPDOWN`, `MULTIPLE_CHOICE`, `CHECKBOX`, `DATE`), activation/deactivation, public active-form retrieval, ticket/team-application form submissions, and organizer response listing (`VIEW_FORM_RESPONSES`). |
 | **Hackathon Team Management (Creation, Invitations, Submission, Review & Ticket Issuance)** | Implemented | Team creation, member invitations (hashed single-use tokens), application submission, manager listing/rejection, and atomic acceptance with per-member `Standard` ticket + QR issuance. |
-| **Notifications, Outbox Worker & Open-Meteo** | Not yet implemented | Planned for upcoming development milestones. |
+| **Notifications & Transactional Outbox** | Implemented | Authenticated notification listing, filtering, unread counts, mark-read/mark-all-read endpoints, and transactional outbox with recipient snapshots, `FOR UPDATE SKIP LOCKED` worker concurrency, savepoint idempotency (`uq_notifications_outbox_user`), and retry limits. |
+| **Open-Meteo Weather Integration** | Not yet implemented | Planned for an upcoming development milestone. |
 | **Frontend & Frontend Integration** | Not yet implemented | React/Vite frontend integration is planned (independent local repo in `frontend/` is git-ignored). |
 | **Public Application Deployment** | Not yet completed | Deployment architecture and hosting choices are documented for a later milestone. |
 
@@ -371,6 +372,57 @@ Reservation and cancellation transactions acquire PostgreSQL `SELECT ... FOR UPD
 - **`POST /api/v1/events/{event_id}/check-in`** — Verify an HMAC-signed QR token (`CheckInRequest`), check stored `qr_token_hash`, and atomically transition `VALID -> USED` under a `Ticket` `FOR UPDATE` lock (`200 OK`, `CheckInResponse`; requires `UNIVERSITY_ADMIN`, owning `ClubManager`, or active organizer with `SCAN_TICKETS`; logs every accepted and rejected scan to `attendance_logs` without storing raw QR tokens).
 - **`GET /api/v1/events/{event_id}/attendance`** — List paginated attendance scan logs newest-first (`200 OK`, `AttendanceListResponse`; query params: optional `scan_result`, `limit` `1..200` default `50`, `offset >= 0`; requires `UNIVERSITY_ADMIN`, owning `ClubManager`, or active organizer with `VIEW_ATTENDANCE`; excludes `raw_qr_hash`; `401`/`403`/`404`).
 - **`GET /api/v1/events/{event_id}/attendance/statistics`** — Return database-aggregated event ticket counts (`total_tickets`, `total_active_tickets`, `valid_tickets`, `used_tickets`, `cancelled_tickets`, `expired_tickets`), `checked_in_count`, `attendance_rate` (`checked_in_count / total_active_tickets`, `0.0` when `0`), and `scan_counts` (`200 OK`, `AttendanceSummaryResponse`; requires `VIEW_ATTENDANCE`; `401`/`403`/`404`).
+
+### Implemented Dynamic Forms Endpoints (`/api/v1`)
+
+- **Form creation & versioning:**
+  - **`POST /api/v1/events/{event_id}/forms`** — Create a registration form for an event (`201 Created`, `EventFormCreateRequest` -> `EventFormResponse`; requires `UNIVERSITY_ADMIN` or owning `ClubManager`).
+  - **`GET /api/v1/events/{event_id}/forms`** — List all form versions for an event (`200 OK`, `list[EventFormResponse]`; requires `UNIVERSITY_ADMIN` or owning `ClubManager`).
+  - **`PUT /api/v1/events/{event_id}/forms/{form_id}`** — Update an event form (`200 OK`, `EventFormUpdateRequest` -> `EventFormResponse`; requires `UNIVERSITY_ADMIN` or owning `ClubManager`). If responses already exist for `form_id`, a new `version_number` is created rather than mutating submitted answers in place.
+- **Supported field types & validation:**
+  - Supported `FieldType` values: `TEXT` (supports short-text and multiline/long-text behavior plus `min_length`/`max_length` via `validation_rules_json`), `EMAIL`, `NUMBER`, `DROPDOWN`, `MULTIPLE_CHOICE`, `CHECKBOX`, and `DATE`.
+  - Fields support required/optional flags and ordering.
+- **Activation, deactivation & public retrieval:**
+  - **`POST /api/v1/events/{event_id}/forms/{form_id}/activate`** — Activate a form version for the event (`200 OK`, `EventFormResponse`; requires `UNIVERSITY_ADMIN` or owning `ClubManager`).
+  - **`POST /api/v1/events/{event_id}/forms/{form_id}/deactivate`** — Deactivate a form version (`200 OK`, `EventFormResponse`; requires `UNIVERSITY_ADMIN` or owning `ClubManager`).
+  - **`GET /api/v1/events/{event_id}/form`** — Retrieve the active form for an event (`200 OK`, `EventFormResponse`; public for `PUBLISHED` events, or owning `ClubManager` / `UNIVERSITY_ADMIN` for unpublished events; `404` if missing or hidden).
+- **Participant submissions & organizer response access:**
+  - **`POST /api/v1/events/{event_id}/form/responses`** — Submit a response to the active event form (`201 Created`, `FormSubmitRequest` -> `FormResponseDetail`; `401`/`403`/`404`/`409`/`422`).
+    - Request associates the submission with either `ticket_id` or `team_application_id` (mutually exclusive XOR) alongside `answers: [{field_id, value}]`.
+    - For team applications, submission is authorized for the team leader or a linked `TeamMember` with `InvitationStatus.ACCEPTED` (including while `TeamApplication.status` is `PENDING`).
+    - Locks `Event` -> active `EventForm` with `SELECT ... FOR UPDATE` in the same lock order as form editing to prevent concurrent submission/update races.
+    - Example request:
+      ```json
+      {
+        "ticket_id": "11111111-1111-1111-1111-111111111111",
+        "answers": [
+          {
+            "field_id": "22222222-2222-2222-2222-222222222222",
+            "value": "Backend Track"
+          }
+        ]
+      }
+      ```
+  - **`GET /api/v1/events/{event_id}/form/responses`** — List paginated form responses (`200 OK`, `FormResponseListResponse`; query params: optional `form_id`, `limit` `1..200` default `50`, `offset >= 0`; requires `UNIVERSITY_ADMIN`, owning `ClubManager`, or active organizer with `PermissionCode.VIEW_FORM_RESPONSES`; `401`/`403`/`404`).
+
+### Implemented Notifications & Transactional Outbox (`/api/v1`)
+
+- **Authenticated notification endpoints (strictly scoped to `current_user.id`):**
+  - **`GET /api/v1/notifications`** — List the authenticated user's notifications with pagination and filtering (`200 OK`, `NotificationListResponse` containing `total`, `unread_count`, `limit`, `offset`, `items`; query params: optional `is_read`, optional `type`, `limit` `1..200` default `50`, `offset >= 0`; `401`).
+  - **`POST /api/v1/notifications/read-all`** — Mark all unread notifications belonging to the authenticated user as read (`200 OK`, `MarkAllReadResponse` `{updated_count}`; `401`).
+  - **`POST /api/v1/notifications/{notification_id}/read`** — Mark a single notification owned by the authenticated user as read (`200 OK`, `NotificationResponse`; `401`/`403`/`404`).
+- **Transactional Outbox architecture (`NotificationService` & `OutboxEvent`):**
+  - **Atomic enqueueing:** Business workflows create and flush `OutboxEvent` rows inside their existing database transaction (never committing inside the enqueue helper) so notification intent is persisted atomically with the domain change.
+  - **Wired business triggers:**
+    - `TicketService.reserve_ticket` -> `RESERVATION_CONFIRMED`
+    - `TeamService.submit_application` -> `TEAM_APPLIED`
+    - `TeamService.accept_application` -> `TEAM_ACCEPTED`
+    - `TeamService.reject_application` -> `TEAM_REJECTED`
+    - `EventService.update_event` -> `EVENT_UPDATED`
+    - `EventService.cancel_event` -> `EVENT_CANCELLED`
+  - **Recipient snapshots:** Target recipient user IDs are snapshotted in the outbox payload at operation time so subsequent ticket reservations or membership changes do not retroactively alter who receives an earlier event notification.
+  - **Worker concurrency & atomic processing:** `NotificationService.process_pending_outbox_events(batch_size=50, max_retries=3)` claims pending rows on PostgreSQL with `SELECT ... FOR UPDATE SKIP LOCKED`, creates notifications, and marks the outbox event `PROCESSED` atomically.
+  - **Idempotency & retry handling:** Notification creation uses savepoints together with the database unique constraint `uq_notifications_outbox_user` on `(outbox_event_id, user_id)` so duplicate deliveries cannot create duplicate notifications for the same user without aborting the outer transaction. Failed deliveries roll back notification writes, record retry counts in a separate transaction, and transition to terminal `FAILED` after `max_retries`.
 
 ### Reusable Authorization Rules (`app/core/dependencies.py`)
 

@@ -1622,3 +1622,216 @@ def test_pg_attendance_listing_and_statistics(
     assert stats.attendance_rate == 1.0
     assert stats.scan_counts[ScanResult.ACCEPTED] == 1
     assert stats.scan_counts[ScanResult.ALREADY_USED] == 1
+
+
+def test_pg_concurrent_form_submission_and_form_update(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Concurrent form submission and form field update serialize cleanly via Event lock."""
+    from app.core.security import create_qr_token, hash_qr_token
+    from app.models.enums import ClubRole, FieldType
+    from app.models.identity import ClubMembership
+    from app.schemas.form import (
+        EventFormCreateRequest,
+        EventFormUpdateRequest,
+        FormAnswerSubmit,
+        FormFieldInput,
+        FormSubmitRequest,
+    )
+    from app.services.form_service import FormService, FormValidationError
+
+    user, club, ev, cat = _seed_pg_event(pg_session, capacity=10, quota=10)
+    mgr = User(
+        platform_role_id=user.platform_role_id,
+        email=f"form_mgr_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Form Manager",
+    )
+    pg_session.add(mgr)
+    pg_session.flush()
+    pg_session.add(
+        ClubMembership(club_id=club.id, user_id=mgr.id, role=ClubRole.MANAGER, is_active=True)
+    )
+
+    ticket_id = uuid.uuid4()
+    pg_session.add(
+        Ticket(
+            id=ticket_id,
+            event_id=ev.id,
+            category_id=cat.id,
+            participant_id=user.id,
+            holder_email=user.email,
+            qr_token_hash=hash_qr_token(create_qr_token(ticket_id, ev.id)),
+            status=TicketStatus.VALID,
+        )
+    )
+    pg_session.commit()
+
+    service = FormService()
+    v1_form = service.create_form(
+        pg_session,
+        event_id=ev.id,
+        payload=EventFormCreateRequest(
+            title="Concurrent Form V1",
+            fields=[
+                FormFieldInput(
+                    label="Bio",
+                    field_type=FieldType.TEXT,
+                    is_required=True,
+                    display_order=1,
+                )
+            ],
+        ),
+        current_user=mgr,
+    )
+
+    event_id, form_id, v1_field_id, mgr_id, user_id = (
+        ev.id,
+        v1_form.id,
+        v1_form.fields[0].id,
+        mgr.id,
+        user.id,
+    )
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def run_submit() -> str:
+        db = session_factory()
+        try:
+            participant = db.get(User, user_id)
+            assert participant is not None
+            barrier.wait(timeout=5)
+            service.submit_form_response(
+                db,
+                event_id=event_id,
+                payload=FormSubmitRequest(
+                    ticket_id=ticket_id,
+                    answers=[FormAnswerSubmit(field_id=v1_field_id, value="Hello")],
+                ),
+                current_user=participant,
+            )
+            return "submitted"
+        except FormValidationError:
+            # If the update committed first and replaced V1's fields, V1's field_id is rejected
+            return "rejected_stale_field"
+        finally:
+            db.close()
+
+    def run_update() -> str:
+        db = session_factory()
+        try:
+            manager = db.get(User, mgr_id)
+            assert manager is not None
+            barrier.wait(timeout=5)
+            res = service.update_form(
+                db,
+                event_id=event_id,
+                form_id=form_id,
+                payload=EventFormUpdateRequest(
+                    title="Concurrent Form V2",
+                    fields=[
+                        FormFieldInput(
+                            label="Portfolio",
+                            field_type=FieldType.TEXT,
+                            is_required=True,
+                            display_order=1,
+                        )
+                    ],
+                ),
+                current_user=manager,
+            )
+            return f"v{res.version_number}"
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_sub = pool.submit(run_submit)
+        f_upd = pool.submit(run_update)
+        sub_res = f_sub.result()
+        upd_res = f_upd.result()
+
+    # Either submit ran first (update created v2) or update ran first (submit rejected v1 field)
+    assert (sub_res, upd_res) in {("submitted", "v2"), ("rejected_stale_field", "v1")}
+
+    with pg_engine.connect() as conn:
+        form_count, response_count = conn.execute(
+            text(
+                "SELECT "
+                "(SELECT COUNT(*) FROM event_forms WHERE event_id = :eid), "
+                "(SELECT COUNT(*) FROM form_responses WHERE event_id = :eid)"
+            ),
+            {"eid": event_id},
+        ).one()
+
+    if sub_res == "submitted":
+        assert (form_count, response_count) == (2, 1)
+    else:
+        assert (form_count, response_count) == (1, 0)
+
+
+def test_pg_concurrent_outbox_workers_skip_locked_and_idempotent(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Two concurrent PostgreSQL outbox workers process pending events without duplicates."""
+    from app.models.enums import NotificationType, OutboxStatus
+    from app.models.notifications import OutboxEvent
+    from app.services.notification_service import NotificationService
+
+    user, _club, ev, _cat = _seed_pg_event(pg_session, capacity=10, quota=10)
+    outbox_ids: list[uuid.UUID] = []
+    for idx in range(4):
+        ob = OutboxEvent(
+            event_id=ev.id,
+            aggregate_type="Event",
+            aggregate_id=ev.id,
+            event_type=NotificationType.EVENT_UPDATED.value,
+            payload_json={
+                "notification_type": NotificationType.EVENT_UPDATED.value,
+                "recipient_user_ids": [str(user.id)],
+                "title": f"Update {idx}",
+                "message": f"Body {idx}",
+            },
+            status=OutboxStatus.PENDING,
+        )
+        pg_session.add(ob)
+        pg_session.flush()
+        outbox_ids.append(ob.id)
+    pg_session.commit()
+
+    service = NotificationService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def run_worker() -> tuple[int, int]:
+        db = session_factory()
+        try:
+            barrier.wait(timeout=5)
+            res = service.process_pending_outbox_events(db, batch_size=10)
+            return res.processed_count, res.notifications_created
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(run_worker)
+        f2 = pool.submit(run_worker)
+        r1 = f1.result()
+        r2 = f2.result()
+
+    assert r1[0] + r2[0] == 4
+    assert r1[1] + r2[1] == 4
+
+    with pg_engine.connect() as conn:
+        processed_cnt = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM outbox_events WHERE id = ANY(:oids) AND status = 'PROCESSED'"
+            ),
+            {"oids": outbox_ids},
+        ).scalar_one()
+        notif_cnt = conn.execute(
+            text("SELECT COUNT(*) FROM notifications WHERE outbox_event_id = ANY(:oids)"),
+            {"oids": outbox_ids},
+        ).scalar_one()
+    assert processed_cnt == 4
+    assert notif_cnt == 4

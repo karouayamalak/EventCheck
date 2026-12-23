@@ -561,3 +561,72 @@ def test_alembic_upgrade_and_downgrade_on_isolated_sqlite(tmp_path: Path) -> Non
         assert remaining == {"alembic_version"} or remaining == set()
     finally:
         settings.database_url = original_url
+
+
+def test_notification_outbox_idempotency_and_null_allowance(db_session: Session) -> None:
+    """Multiple NULL outbox_event_id notifications succeed; duplicate non-null fails."""
+    from app.models.enums import NotificationType
+    from app.models.notifications import Notification, OutboxEvent
+
+    user, _club, event, _cat = _seed_event_context(db_session)
+
+    # Multiple legacy/direct notifications with outbox_event_id=None for same user are allowed
+    db_session.add_all(
+        [
+            Notification(
+                user_id=user.id,
+                event_id=event.id,
+                outbox_event_id=None,
+                type=NotificationType.EVENT_REMINDER,
+                title="Reminder 1",
+                message="Starts tomorrow",
+            ),
+            Notification(
+                user_id=user.id,
+                event_id=event.id,
+                outbox_event_id=None,
+                type=NotificationType.EVENT_UPDATED,
+                title="Updated",
+                message="Room changed",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    outbox = OutboxEvent(
+        event_id=event.id,
+        aggregate_type="Event",
+        aggregate_id=event.id,
+        event_type="EVENT_UPDATED",
+        payload_json={"event_id": str(event.id)},
+    )
+    db_session.add(outbox)
+    db_session.commit()
+
+    # First notification for (outbox.id, user.id) succeeds
+    db_session.add(
+        Notification(
+            user_id=user.id,
+            event_id=event.id,
+            outbox_event_id=outbox.id,
+            type=NotificationType.EVENT_UPDATED,
+            title="Outbox Notification",
+            message="Payload",
+        )
+    )
+    db_session.commit()
+
+    # Duplicate (outbox.id, user.id) raises IntegrityError
+    db_session.add(
+        Notification(
+            user_id=user.id,
+            event_id=event.id,
+            outbox_event_id=outbox.id,
+            type=NotificationType.EVENT_UPDATED,
+            title="Duplicate Outbox Notification",
+            message="Payload",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()

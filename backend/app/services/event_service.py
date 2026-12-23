@@ -8,6 +8,7 @@ from app.models.enums import (
     CapacityType,
     ClubStatus,
     EventStatus,
+    NotificationType,
     RegistrationStatus,
     RegistrationType,
 )
@@ -26,6 +27,7 @@ from app.schemas.event import (
     TicketCategoryUpdateRequest,
 )
 from app.services.authorization_service import AuthorizationError, AuthorizationService
+from app.services.notification_service import NotificationService
 
 HACKATHON_STANDARD_CATEGORY_NAME = "Standard"
 
@@ -59,10 +61,12 @@ class EventService:
         event_repository: EventRepository | None = None,
         club_repository: ClubRepository | None = None,
         authorization_service: AuthorizationService | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self.event_repository = event_repository or EventRepository()
         self.club_repository = club_repository or ClubRepository()
         self.authorization_service = authorization_service or AuthorizationService()
+        self.notification_service = notification_service or NotificationService()
 
     def create_event(
         self,
@@ -301,6 +305,20 @@ class EventService:
                     )
             event.registration_status = payload.registration_status
 
+        if event.status == EventStatus.PUBLISHED:
+            notif_repo = self.notification_service.notification_repository
+            recipient_ids = notif_repo.list_active_ticket_participant_ids(db, event.id)
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="Event",
+                aggregate_id=event.id,
+                notification_type=NotificationType.EVENT_UPDATED,
+                recipient_user_ids=recipient_ids,
+                title=f"Event updated: {event.title}",
+                message=f"Details for {event.title} have been updated.",
+            )
+
         try:
             db.commit()
         except IntegrityError as exc:
@@ -372,6 +390,22 @@ class EventService:
 
         event.status = EventStatus.CANCELLED
         event.registration_status = RegistrationStatus.CLOSED
+
+        recipient_ids = (
+            self.notification_service.notification_repository.list_active_ticket_participant_ids(
+                db, event.id
+            )
+        )
+        self.notification_service.enqueue_notification_outbox(
+            db,
+            event_id=event.id,
+            aggregate_type="Event",
+            aggregate_id=event.id,
+            notification_type=NotificationType.EVENT_CANCELLED,
+            recipient_user_ids=recipient_ids,
+            title=f"Event cancelled: {event.title}",
+            message=f"{event.title} has been cancelled.",
+        )
 
         db.commit()
         db.refresh(event)
@@ -547,6 +581,20 @@ class EventService:
 
         category.is_active = new_is_active
         category.quota = new_quota
+
+        if event.status == EventStatus.PUBLISHED:
+            notif_repo = self.notification_service.notification_repository
+            recipient_ids = notif_repo.list_active_ticket_participant_ids(db, event.id)
+            self.notification_service.enqueue_notification_outbox(
+                db,
+                event_id=event.id,
+                aggregate_type="Event",
+                aggregate_id=event.id,
+                notification_type=NotificationType.EVENT_UPDATED,
+                recipient_user_ids=recipient_ids,
+                title=f"Event updated: {event.title}",
+                message=f"Details for {event.title} have been updated.",
+            )
 
         try:
             db.commit()

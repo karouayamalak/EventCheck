@@ -405,9 +405,13 @@ class TeamRepository:
         *,
         status_filter: ApplicationStatus | None = None,
     ) -> list[TeamApplication]:
-        """List applications for an event ordered by submission time."""
-        stmt = select(TeamApplication).where(TeamApplication.event_id == event_id)
+        """List applications for an event ordered by submission time with team & members."""
+        stmt = (
+            select(TeamApplication)
+            .options(joinedload(TeamApplication.team).selectinload(Team.members))
+            .where(TeamApplication.event_id == event_id)
+        )
         if status_filter is not None:
             stmt = stmt.where(TeamApplication.status == status_filter)
         stmt = stmt.order_by(TeamApplication.submitted_at.asc())
-        return list(db.scalars(stmt).all())
+        return list(db.scalars(stmt).unique().all())

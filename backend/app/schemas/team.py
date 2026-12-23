@@ -73,20 +73,20 @@ class TeamInvitationRespondRequest(BaseModel):
 
 
 class TeamApplicationRejectRequest(BaseModel):
-    """Optional payload when a club manager rejects a team application."""
+    """Payload when a club manager rejects a team application."""
 
     model_config = ConfigDict(extra="forbid")
 
-    rejection_reason: str | None = Field(default=None, max_length=2000)
+    rejection_reason: str = Field(min_length=2, max_length=2000)
 
     @field_validator("rejection_reason")
     @classmethod
-    def clean_rejection_reason(cls, value: str | None) -> str | None:
-        """Normalize empty rejection reasons to None."""
-        if value is None:
-            return None
+    def validate_rejection_reason(cls, value: str) -> str:
+        """Trim whitespace and reject empty or whitespace-only rejection reasons."""
         cleaned = value.strip()
-        return cleaned or None
+        if len(cleaned) < 2:
+            raise ValueError("Rejection reason must be at least 2 non-whitespace characters.")
+        return cleaned
 
 
 class TeamMemberResponse(BaseModel):
@@ -159,3 +159,20 @@ class TeamApplicationReviewResponse(BaseModel):
     application: TeamApplicationResponse
     team: TeamResponse
     issued_tickets_count: int = 0
+
+
+class TeamApplicationListItemResponse(BaseModel):
+    """Detailed team application item returned for club-manager / admin review."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    event_id: uuid.UUID
+    team_id: uuid.UUID
+    team_name: str
+    status: ApplicationStatus
+    submitted_at: datetime
+    reviewed_at: datetime | None
+    reviewed_by_id: uuid.UUID | None
+    rejection_reason: str | None
+    members: list[TeamMemberResponse] = []

@@ -205,8 +205,12 @@ function DeterministicQrSvg({ seed, fg = '#0F2B3A', bg = '#ffffff', size = 104 }
   );
 }
 
-export function LdcClubPage({ onBack, onSelectClub }) {
-  const club = useMemo(() => CLUBS.find((c) => c.slug === 'ldc') || CLUBS[0], []);
+export function LdcClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
+  const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
+  const club = useMemo(
+    () => propClub || clubList.find((c) => c.slug === 'ldc') || clubList[0],
+    [propClub, clubList]
+  );
 
   const pageRef = useRef(null);
   const roadStageRef = useRef(null);
@@ -537,7 +541,7 @@ export function LdcClubPage({ onBack, onSelectClub }) {
           >
             Clubs:
           </span>
-          {CLUBS.map((c) => (
+          {clubList.map((c) => (
             <button
               key={c.slug}
               type="button"

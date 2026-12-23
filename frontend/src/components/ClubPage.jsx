@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CloudSun,
   MapPin,
+  RefreshCw,
   ScanLine,
   ShieldCheck,
   Sparkles,
@@ -15,7 +16,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CLUBS } from '../data/eventCheckData';
+import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 import { LdcClubPage } from './LdcClubPage';
@@ -193,26 +194,124 @@ function ClubSignatureBackdrop({ slug, accent, secondary }) {
 }
 
 export function ClubPage({ clubSlug, onBack, onSelectClub }) {
-  if (clubSlug === 'ldc') {
-    return <LdcClubPage onBack={onBack} onSelectClub={onSelectClub} />;
+  const { clubs, loading, error, reload, getClubBySlug } = usePublicCatalog();
+
+  if (loading && clubs.length === 0) {
+    return (
+      <div className="auth-page">
+        <header className="auth-topbar">
+          <button type="button" onClick={onBack} className="auth-back-btn">
+            <ArrowLeft size={16} />
+            <ScrlText>Back to EventCheck</ScrlText>
+          </button>
+          <EventCheckLogo variant="dark" height={28} />
+        </header>
+        <main className="account-container" style={{ placeItems: 'center', flex: 1 }}>
+          <div style={{ display: 'grid', gap: 12, justifyItems: 'center', textAlign: 'center' }}>
+            <EventCheckSymbol size={36} arcColor="#10164f" barColor="#304ffe" />
+            <div className="title" style={{ fontSize: 32 }}>
+              Loading Club Directory
+            </div>
+            <p style={{ opacity: 0.75 }}>Fetching active club details and published events...</p>
+          </div>
+        </main>
+      </div>
+    );
   }
-  if (clubSlug === 'toucan' || clubSlug === 'origo') {
-    return <OrigoClubPage onBack={onBack} onSelectClub={onSelectClub} />;
+
+  if (error) {
+    return (
+      <div className="auth-page">
+        <header className="auth-topbar">
+          <button type="button" onClick={onBack} className="auth-back-btn">
+            <ArrowLeft size={16} />
+            <ScrlText>Back to EventCheck</ScrlText>
+          </button>
+          <EventCheckLogo variant="dark" height={28} />
+        </header>
+        <main className="account-container" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
+          <div className="account-panel">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#E44A42' }}>
+              <AlertTriangle size={22} />
+              <span className="account-badge">Directory Unavailable</span>
+            </div>
+            <h1 className="title" style={{ fontSize: 34 }}>
+              Unable to Load Club Page
+            </h1>
+            <p style={{ lineHeight: 1.5, opacity: 0.85 }}>{error}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              <button type="button" onClick={reload} className="account-action-btn">
+                <RefreshCw size={15} /> Retry
+              </button>
+              <button type="button" onClick={onBack} className="account-action-btn">
+                <ArrowLeft size={15} /> Back to EventCheck
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
   }
-  if (clubSlug === 'nexus') {
-    return <NexusClubPage onBack={onBack} onSelectClub={onSelectClub} />;
+
+  const resolvedClub = getClubBySlug(clubSlug);
+  const normalized = String(clubSlug || '').toLowerCase();
+
+  if (!resolvedClub.isUnknownClub) {
+    if (normalized === 'ldc') {
+      return (
+        <LdcClubPage
+          club={resolvedClub}
+          allClubs={clubs}
+          onBack={onBack}
+          onSelectClub={onSelectClub}
+        />
+      );
+    }
+    if (normalized === 'toucan' || normalized === 'origo') {
+      return (
+        <OrigoClubPage
+          club={resolvedClub}
+          allClubs={clubs}
+          onBack={onBack}
+          onSelectClub={onSelectClub}
+        />
+      );
+    }
+    if (normalized === 'nexus') {
+      return (
+        <NexusClubPage
+          club={resolvedClub}
+          allClubs={clubs}
+          onBack={onBack}
+          onSelectClub={onSelectClub}
+        />
+      );
+    }
+    if (normalized === 'flame' || normalized === 'rasa') {
+      return (
+        <RasaClubPage
+          club={resolvedClub}
+          allClubs={clubs}
+          onBack={onBack}
+          onSelectClub={onSelectClub}
+        />
+      );
+    }
   }
-  if (clubSlug === 'flame' || clubSlug === 'rasa') {
-    return <RasaClubPage onBack={onBack} onSelectClub={onSelectClub} />;
-  }
-  return <DefaultClubPage clubSlug={clubSlug} onBack={onBack} onSelectClub={onSelectClub} />;
+
+  return (
+    <DefaultClubPage
+      clubSlug={clubSlug}
+      club={resolvedClub}
+      allClubs={clubs}
+      onBack={onBack}
+      onSelectClub={onSelectClub}
+    />
+  );
 }
 
-function DefaultClubPage({ clubSlug, onBack, onSelectClub }) {
-  const club = useMemo(
-    () => CLUBS.find((c) => c.slug === clubSlug) || CLUBS[0],
-    [clubSlug]
-  );
+function DefaultClubPage({ clubSlug, club: propClub, allClubs = [], onBack, onSelectClub }) {
+  const club = propClub;
   const t = club.theme;
 
   const heroRef = useRef(null);
@@ -429,7 +528,7 @@ function DefaultClubPage({ clubSlug, onBack, onSelectClub }) {
           >
             CAMPUS CLUBS:
           </span>
-          {CLUBS.map((c) => {
+          {allClubs.map((c) => {
             const active = c.slug === club.slug;
             return (
               <button

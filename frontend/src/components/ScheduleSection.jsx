@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, CloudSun, QrCode, Users, X } from 'lucide-react';
-import { CAMPUS_EVENTS, CLUBS } from '../data/eventCheckData';
+import { ArrowUpRight, CloudSun, QrCode, RefreshCw, Users, X } from 'lucide-react';
+import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckSymbol } from './EventCheckBrand';
 
 const ROW_IDENTITY_STYLES = {
@@ -89,14 +89,15 @@ const ROW_IDENTITY_STYLES = {
 export function ScheduleSection({ sectionRef, onOpenClub }) {
   const [activeEvent, setActiveEvent] = useState(null);
   const [selectedClub, setSelectedClub] = useState('all');
+  const { clubs, scheduleEvents, loading, error, isFallbackEvents, reload } = usePublicCatalog();
 
   const visibleEvents =
     selectedClub === 'all'
-      ? CAMPUS_EVENTS
-      : CAMPUS_EVENTS.filter((ev) => ev.clubSlug === selectedClub);
+      ? scheduleEvents
+      : scheduleEvents.filter((ev) => ev.clubSlug === selectedClub);
 
   const activeClub = activeEvent
-    ? CLUBS.find((c) => c.slug === activeEvent.clubSlug)
+    ? clubs.find((c) => c.slug === activeEvent.clubSlug)
     : null;
 
   return (
@@ -109,6 +110,7 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
               <p>
                 Each Event Styled By Its Hosting Club ·{' '}
                 <a href="#section-partners">Explore All Clubs</a>
+                {isFallbackEvents && !error && !loading ? ' · Showcase Preview' : ''}
               </p>
             </div>
           </div>
@@ -120,10 +122,10 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
               onClick={() => setSelectedClub('all')}
               className={`s4-filter-pill ${selectedClub === 'all' ? 'is-active' : ''}`}
             >
-              All Clubs ({CAMPUS_EVENTS.length})
+              All Clubs ({scheduleEvents.length})
             </button>
-            {CLUBS.map((club) => {
-              const idStyle = ROW_IDENTITY_STYLES[club.slug];
+            {clubs.map((club) => {
+              const idStyle = ROW_IDENTITY_STYLES[club.slug] || ROW_IDENTITY_STYLES.bytecraft;
               const isSelected = selectedClub === club.slug;
               return (
                 <button
@@ -158,9 +160,40 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
         </div>
 
         {/* Exact 3-column World Cup .s4-4 row structure themed per hosting club */}
+        {loading && scheduleEvents.length === 0 ? (
+          <div style={{ padding: '32px 0', opacity: 0.78, fontSize: 15 }}>
+            Loading published campus events...
+          </div>
+        ) : error ? (
+          <div
+            role="alert"
+            style={{
+              padding: 24,
+              borderRadius: 14,
+              border: '1px solid rgba(228, 74, 66, 0.45)',
+              backgroundColor: 'rgba(228, 74, 66, 0.08)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+              marginTop: 16,
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                Unable to load campus events
+              </div>
+              <div style={{ fontSize: 14, opacity: 0.85 }}>{error}</div>
+            </div>
+            <button type="button" onClick={reload} className="account-action-btn">
+              <RefreshCw size={14} /> Retry
+            </button>
+          </div>
+        ) : (
         <div className={`s4-3 ${selectedClub !== 'all' ? 'is-filtered' : ''}`}>
           {visibleEvents.map((ev) => {
-            const club = CLUBS.find((c) => c.slug === ev.clubSlug);
+            const club = clubs.find((c) => c.slug === ev.clubSlug);
             const styleKey =
               ev.tier === 'flagship' && ev.clubSlug === 'bytecraft'
                 ? 'bytecraft-flagship'
@@ -228,6 +261,7 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Club-Themed Interactive Pass / Team Application Preview Modal */}
@@ -347,8 +381,10 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
                     fontWeight: 600,
                   }}
                 >
-                  <CloudSun size={14} color={activeClub?.theme.accent || '#9bb0ff'} /> Open-Meteo
-                  Forecast: {activeEvent.weather}
+                  <CloudSun size={14} color={activeClub?.theme.accent || '#9bb0ff'} />{' '}
+                  {activeEvent.weather
+                    ? `Open-Meteo Forecast: ${activeEvent.weather}`
+                    : 'Outdoor Campus Event'}
                 </div>
               )}
 
@@ -433,7 +469,7 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
                     textTransform: 'uppercase',
                   }}
                 >
-                  <span>Register on {activeClub.shortName} Page</span>
+                  <span>Open {activeClub.shortName} Page</span>
                   <ArrowUpRight size={16} />
                 </button>
               )}

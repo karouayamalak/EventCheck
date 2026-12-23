@@ -295,8 +295,12 @@ function DeterministicQrSvg({ seed, fg = '#06150b', bg = '#69e28c', size = 104 }
   );
 }
 
-export function NexusClubPage({ onBack, onSelectClub }) {
-  const club = useMemo(() => CLUBS.find((c) => c.slug === 'nexus') || CLUBS[0], []);
+export function NexusClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
+  const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
+  const club = useMemo(
+    () => propClub || clubList.find((c) => c.slug === 'nexus') || clubList[0],
+    [propClub, clubList]
+  );
   const pageRef = useRef(null);
   const termEndRef = useRef(null);
   const boardRef = useRef(null);
@@ -484,7 +488,7 @@ export function NexusClubPage({ onBack, onSelectClub }) {
           >
             CLUBS:
           </span>
-          {CLUBS.map((c) => (
+          {clubList.map((c) => (
             <button
               key={c.slug}
               type="button"

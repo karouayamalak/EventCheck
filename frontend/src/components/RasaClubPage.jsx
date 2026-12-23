@@ -108,8 +108,12 @@ function DeterministicQrSvg({ seed, fg = '#160C08', bg = '#ffffff', size = 104 }
   );
 }
 
-export function RasaClubPage({ onBack, onSelectClub }) {
-  const club = useMemo(() => CLUBS.find((c) => c.slug === 'flame') || CLUBS[0], []);
+export function RasaClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
+  const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
+  const club = useMemo(
+    () => propClub || clubList.find((c) => c.slug === 'flame') || clubList[0],
+    [propClub, clubList]
+  );
   const pageRef = useRef(null);
   const audioCtxRef = useRef(null);
 
@@ -309,7 +313,7 @@ export function RasaClubPage({ onBack, onSelectClub }) {
           >
             Clubs:
           </span>
-          {CLUBS.map((c) => (
+          {clubList.map((c) => (
             <button
               key={c.slug}
               type="button"

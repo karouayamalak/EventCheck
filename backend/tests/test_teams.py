@@ -15,6 +15,7 @@ from app.db.seed import DEFAULT_USER_ROLE_CODE, seed_initial_data
 from app.db.session import get_db
 from app.main import app
 from app.models.enums import (
+    ApplicationStatus,
     CapacityType,
     ClubStatus,
     EventStatus,
@@ -668,6 +669,293 @@ def test_membership_mutations_blocked_after_application_submission(
         client.post(
             f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
             json={},
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+
+def test_submit_application_success_and_no_capacity_consumed(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Leader submits complete team; PENDING application has NULL review metadata and 0 seats."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+    u2_headers = _auth_headers(ids["u2"])
+
+    team_id = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Ready Squad"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Leader Two", "email": "leader2@estin.dz"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    # Unaccepted invitation blocks submission
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    token = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={},
+        headers=leader_headers,
+    ).json()["invitation_token"]
+
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token},
+            headers=u2_headers,
+        ).status_code
+        == 200
+    )
+
+    # Non-leader cannot submit
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=u2_headers,
+        ).status_code
+        == 403
+    )
+
+    # Unauthenticated cannot submit
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+        ).status_code
+        == 401
+    )
+
+    # Nonexistent team -> 404
+    assert (
+        client.post(
+            f"/api/v1/teams/{uuid.uuid4()}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 404
+    )
+
+    # Leader submits successfully
+    sub_resp = client.post(
+        f"/api/v1/teams/{team_id}/submit",
+        headers=leader_headers,
+    )
+    assert sub_resp.status_code == 201
+    body = sub_resp.json()
+    assert body["team_id"] == team_id
+    assert body["event_id"] == str(ids["ev_team_open"])
+    assert body["status"] == ApplicationStatus.PENDING
+    assert body["reviewed_at"] is None
+    assert body["reviewed_by_id"] is None
+    assert body["rejection_reason"] is None
+
+    # Duplicate submission rejected
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Verify 0 capacity consumed and 0 tickets created
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        assert ev.reserved_seats == 0
+        assert db.scalar(select(func.count(Ticket.id))) == 0
+    finally:
+        db.close()
+
+
+def test_submit_application_rejects_incomplete_or_invalid_lifecycle(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Submission rejects min size, unlinked member, closed/expired/ended/cancelled events."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+    u2_headers = _auth_headers(ids["u2"])
+
+    team_id = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Validation Squad"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    # Minimum team size is 2; submitting with only 1 member fails
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Add member 2 and accept, then test accepted-without-user_id and event lifecycle gates
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Leader Two", "email": "leader2@estin.dz"},
+        headers=leader_headers,
+    ).json()["id"]
+    token = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={},
+        headers=leader_headers,
+    ).json()["invitation_token"]
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token},
+            headers=u2_headers,
+        ).status_code
+        == 200
+    )
+
+    # Simulate accepted member with user_id=None (must be rejected)
+    db = testing_session()
+    try:
+        m2 = db.get(TeamMember, uuid.UUID(m2_id))
+        assert m2 is not None
+        m2.user_id = None
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Restore user_id, then close event registration -> submission fails
+    db = testing_session()
+    try:
+        m2 = db.get(TeamMember, uuid.UUID(m2_id))
+        ev = db.get(Event, ids["ev_team_open"])
+        assert m2 is not None and ev is not None
+        m2.user_id = ids["u2"]
+        ev.registration_status = RegistrationStatus.CLOSED
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Reopen registration, set deadline in the past -> fails
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.registration_status = RegistrationStatus.OPEN
+        ev.registration_deadline = datetime.now(UTC) - timedelta(minutes=5)
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+    # Cancel event -> fails
+    db = testing_session()
+    try:
+        ev = db.get(Event, ids["ev_team_open"])
+        assert ev is not None
+        ev.registration_deadline = datetime.now(UTC) + timedelta(days=2)
+        ev.status = EventStatus.CANCELLED
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
+            headers=leader_headers,
+        ).status_code
+        == 409
+    )
+
+
+def test_submit_application_rejects_conflicting_active_ticket(
+    teams_env: tuple[TestClient, sessionmaker[Session], dict[str, uuid.UUID]],
+) -> None:
+    """Submission fails if a member already holds an active ticket for the event."""
+    client, testing_session, ids = teams_env
+    leader_headers = _auth_headers(ids["u1"])
+    u2_headers = _auth_headers(ids["u2"])
+
+    team_id = client.post(
+        f"/api/v1/events/{ids['ev_team_open']}/teams",
+        json={"name": "Ticket Conflict Squad"},
+        headers=leader_headers,
+    ).json()["id"]
+
+    m2_id = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"full_name": "Leader Two", "email": "leader2@estin.dz"},
+        headers=leader_headers,
+    ).json()["id"]
+    token = client.post(
+        f"/api/v1/teams/{team_id}/members/{m2_id}/invitations",
+        json={},
+        headers=leader_headers,
+    ).json()["invitation_token"]
+    assert (
+        client.post(
+            "/api/v1/team-invitations/accept",
+            json={"token": token},
+            headers=u2_headers,
+        ).status_code
+        == 200
+    )
+
+    # Give u2 an active ticket on the event
+    from app.models.ticketing import TicketCategory
+
+    db = testing_session()
+    try:
+        cat = TicketCategory(event_id=ids["ev_team_open"], name="Standard", quota=10)
+        db.add(cat)
+        db.flush()
+        db.add(
+            Ticket(
+                event_id=ids["ev_team_open"],
+                category_id=cat.id,
+                participant_id=ids["u2"],
+                holder_email="leader2@estin.dz",
+                qr_token_hash="a" * 64,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    assert (
+        client.post(
+            f"/api/v1/teams/{team_id}/submit",
             headers=leader_headers,
         ).status_code
         == 409

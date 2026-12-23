@@ -729,3 +729,86 @@ def test_pg_concurrent_service_same_participant_duplicate(
             {"eid": event_id, "cid": cat_id},
         ).one()
     assert (seats, cat_res, ticket_cnt) == (1, 1, 1)
+
+
+def test_pg_concurrent_duplicate_team_name_same_event(
+    pg_engine: Engine,
+    pg_session: Session,
+) -> None:
+    """Two users concurrently creating same-named teams on one event: exactly one succeeds."""
+    from app.schemas.team import TeamCreateRequest
+    from app.services.team_service import TeamConflictError, TeamService
+
+    u1, club, _ev, _cat = _seed_pg_event(
+        pg_session,
+        capacity_type=CapacityType.LIMITED,
+        capacity=20,
+        quota=20,
+    )
+    u2 = User(
+        platform_role_id=u1.platform_role_id,
+        email=f"u2_{uuid.uuid4().hex[:8]}@estin.dz",
+        password_hash="pw",
+        full_name="Leader Two",
+    )
+    pg_session.add(u2)
+    pg_session.flush()
+
+    now = datetime.now(UTC)
+    team_event = Event(
+        club_id=club.id,
+        created_by_id=u1.id,
+        title="Concurrent Hackathon",
+        description="TEAM event",
+        venue_name="Hall A",
+        starts_at=now + timedelta(days=2),
+        ends_at=now + timedelta(days=3),
+        status=EventStatus.PUBLISHED,
+        registration_type=RegistrationType.TEAM,
+        capacity_type=CapacityType.LIMITED,
+        capacity=20,
+        reserved_seats=0,
+        minimum_team_size=2,
+        maximum_team_size=4,
+        registration_status=RegistrationStatus.OPEN,
+    )
+    pg_session.add(team_event)
+    pg_session.commit()
+
+    event_id, u1_id, u2_id = team_event.id, u1.id, u2.id
+    service = TeamService()
+    session_factory = sessionmaker(bind=pg_engine, autocommit=False, autoflush=False)
+    barrier = threading.Barrier(2)
+
+    def attempt(uid: uuid.UUID, name: str) -> bool:
+        db = session_factory()
+        try:
+            user = db.get(User, uid)
+            assert user is not None
+            barrier.wait(timeout=5)
+            service.create_team(
+                db,
+                event_id=event_id,
+                payload=TeamCreateRequest(name=name),
+                current_user=user,
+            )
+            return True
+        except TeamConflictError:
+            return False
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(attempt, u1_id, "Quantum Coders")
+        f2 = pool.submit(attempt, u2_id, "quantum coders")
+        results = [f1.result(), f2.result()]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+
+    with pg_engine.connect() as conn:
+        team_count = conn.execute(
+            text("SELECT COUNT(*) FROM teams WHERE event_id = :eid"),
+            {"eid": event_id},
+        ).scalar_one()
+    assert team_count == 1

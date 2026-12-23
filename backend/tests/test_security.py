@@ -10,8 +10,11 @@ from app.core.security import (
     create_access_token,
     create_qr_token,
     decode_access_token,
+    generate_invitation_token,
+    hash_invitation_token,
     hash_password,
     hash_qr_token,
+    verify_invitation_token_hash,
     verify_password,
     verify_qr_token,
 )
@@ -170,3 +173,20 @@ def test_qr_token_rejects_tampered_signature_or_identifiers() -> None:
         verify_qr_token("v2.abc.def.123")
     with pytest.raises(InvalidQRTokenError):
         verify_qr_token(f"v1.not-a-uuid.{event_id}.{parts[3]}")
+
+
+def test_invitation_token_generation_hashing_and_verification() -> None:
+    """Invitation tokens are random, hash to 64-char SHA-256 hex, and verify safely."""
+    token1 = generate_invitation_token()
+    token2 = generate_invitation_token()
+
+    assert len(token1) >= 32
+    assert token1 != token2
+
+    digest = hash_invitation_token(token1)
+    assert len(digest) == 64
+    assert digest != token1
+    assert verify_invitation_token_hash(token1, digest) is True
+    assert verify_invitation_token_hash(token2, digest) is False
+    assert verify_invitation_token_hash("", digest) is False
+    assert verify_invitation_token_hash(token1, "") is False

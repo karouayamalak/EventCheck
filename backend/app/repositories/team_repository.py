@@ -49,6 +49,7 @@ class TeamRepository:
                 func.lower(TicketCategory.name) == "standard",
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return db.scalar(stmt)
 
@@ -209,6 +210,7 @@ class TeamRepository:
             .where(TeamMember.team_id == team_id)
             .order_by(TeamMember.id.asc())
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return list(db.scalars(stmt).all())
 

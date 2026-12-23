@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.enums import ApplicationStatus, InvitationStatus, TeamMemberRole
+from app.schemas.ticket import TicketWithQRResponse
 
 
 class TeamCreateRequest(BaseModel):
@@ -149,7 +150,7 @@ class TeamResponse(BaseModel):
     name: str
     leader_user_id: uuid.UUID
     created_at: datetime
-    members: list[TeamMemberResponse] = []
+    members: list[TeamMemberResponse] = Field(default_factory=list)
     application: TeamApplicationResponse | None = None
 
 
@@ -159,6 +160,7 @@ class TeamApplicationReviewResponse(BaseModel):
     application: TeamApplicationResponse
     team: TeamResponse
     issued_tickets_count: int = 0
+    tickets: list[TicketWithQRResponse] = Field(default_factory=list)
 
 
 class TeamApplicationListItemResponse(BaseModel):
@@ -175,4 +177,4 @@ class TeamApplicationListItemResponse(BaseModel):
     reviewed_at: datetime | None
     reviewed_by_id: uuid.UUID | None
     rejection_reason: str | None
-    members: list[TeamMemberResponse] = []
+    members: list[TeamMemberResponse] = Field(default_factory=list)

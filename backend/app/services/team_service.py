@@ -4,9 +4,15 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import generate_invitation_token, hash_invitation_token
+from app.core.security import (
+    create_qr_token,
+    generate_invitation_token,
+    hash_invitation_token,
+    hash_qr_token,
+)
 from app.models.enums import (
     ApplicationStatus,
+    CapacityType,
     EventStatus,
     InvitationStatus,
     RegistrationStatus,
@@ -15,7 +21,9 @@ from app.models.enums import (
 )
 from app.models.events import Event
 from app.models.identity import User
+from app.models.teams import Team, TeamMember
 from app.repositories.team_repository import TeamRepository
+from app.repositories.ticket_repository import TicketRepository
 from app.schemas.team import (
     TeamApplicationListItemResponse,
     TeamApplicationRejectRequest,
@@ -27,6 +35,11 @@ from app.schemas.team import (
     TeamMemberAddRequest,
     TeamMemberResponse,
     TeamResponse,
+)
+from app.schemas.ticket import (
+    TicketCategorySummary,
+    TicketEventSummary,
+    TicketWithQRResponse,
 )
 from app.services.authorization_service import AuthorizationError, AuthorizationService
 
@@ -51,10 +64,69 @@ class TeamService:
     def __init__(
         self,
         team_repository: TeamRepository | None = None,
+        ticket_repository: TicketRepository | None = None,
         authorization_service: AuthorizationService | None = None,
     ) -> None:
         self.team_repository = team_repository or TeamRepository()
+        self.ticket_repository = ticket_repository or TicketRepository()
         self.authorization_service = authorization_service or AuthorizationService()
+
+    def _validate_team_ready_for_application(
+        self,
+        db: Session,
+        *,
+        event: Event,
+        team: Team,
+        members: list[TeamMember],
+    ) -> None:
+        if event.minimum_team_size is not None and len(members) < event.minimum_team_size:
+            raise TeamConflictError(
+                f"Team must have at least {event.minimum_team_size} members before submission."
+            )
+        if event.maximum_team_size is not None and len(members) > event.maximum_team_size:
+            raise TeamConflictError(f"Team cannot exceed {event.maximum_team_size} members.")
+
+        leaders = [m for m in members if m.role == TeamMemberRole.LEADER]
+        if len(leaders) != 1:
+            raise TeamConflictError("Team must have exactly one leader.")
+        leader = leaders[0]
+        if leader.user_id is None or leader.invitation_status != InvitationStatus.ACCEPTED:
+            raise TeamConflictError("Team leader must be linked to an account and accepted.")
+
+        for member in members:
+            if member.role != TeamMemberRole.LEADER and (
+                member.invitation_status != InvitationStatus.ACCEPTED or member.user_id is None
+            ):
+                raise TeamConflictError(
+                    "Every non-leader member must accept their invitation and link an account."
+                )
+
+            if (
+                self.team_repository.find_conflicting_event_member(
+                    db,
+                    event_id=event.id,
+                    email=member.email,
+                    user_id=member.user_id,
+                    exclude_team_id=team.id,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "A team member belongs to another active or pending team for this event."
+                )
+
+            if (
+                self.team_repository.find_active_ticket_for_event_identity(
+                    db,
+                    event_id=event.id,
+                    email=member.email,
+                    user_id=member.user_id,
+                )
+                is not None
+            ):
+                raise TeamConflictError(
+                    "A team member already holds an active ticket for this event."
+                )
 
     def _validate_team_event_open(self, event: Event, now: datetime) -> None:
         if event.registration_type != RegistrationType.TEAM:
@@ -583,55 +655,7 @@ class TeamService:
                 raise TeamConflictError("An application has already been submitted for this team.")
 
             self._validate_team_event_open(event, now)
-
-            if event.minimum_team_size is not None and len(members) < event.minimum_team_size:
-                raise TeamConflictError(
-                    f"Team must have at least {event.minimum_team_size} members before submission."
-                )
-            if event.maximum_team_size is not None and len(members) > event.maximum_team_size:
-                raise TeamConflictError(f"Team cannot exceed {event.maximum_team_size} members.")
-
-            leaders = [m for m in members if m.role == TeamMemberRole.LEADER]
-            if len(leaders) != 1:
-                raise TeamConflictError("Team must have exactly one leader.")
-            leader = leaders[0]
-            if leader.user_id is None or leader.invitation_status != InvitationStatus.ACCEPTED:
-                raise TeamConflictError("Team leader must be linked to an account and accepted.")
-
-            for member in members:
-                if member.role != TeamMemberRole.LEADER and (
-                    member.invitation_status != InvitationStatus.ACCEPTED or member.user_id is None
-                ):
-                    raise TeamConflictError(
-                        "Every non-leader member must accept their invitation and link an account."
-                    )
-
-                if (
-                    self.team_repository.find_conflicting_event_member(
-                        db,
-                        event_id=event.id,
-                        email=member.email,
-                        user_id=member.user_id,
-                        exclude_team_id=team.id,
-                    )
-                    is not None
-                ):
-                    raise TeamConflictError(
-                        "A team member belongs to another active or pending team for this event."
-                    )
-
-                if (
-                    self.team_repository.find_active_ticket_for_event_identity(
-                        db,
-                        event_id=event.id,
-                        email=member.email,
-                        user_id=member.user_id,
-                    )
-                    is not None
-                ):
-                    raise TeamConflictError(
-                        "A team member already holds an active ticket for this event."
-                    )
+            self._validate_team_ready_for_application(db, event=event, team=team, members=members)
 
             application = self.team_repository.create_application(
                 db,
@@ -749,4 +773,143 @@ class TeamService:
             application=TeamApplicationResponse.model_validate(application),
             team=TeamResponse.model_validate(loaded_team),
             issued_tickets_count=0,
+            tickets=[],
+        )
+
+    def accept_application(
+        self,
+        db: Session,
+        *,
+        application_id: uuid.UUID,
+        current_user: User,
+    ) -> TeamApplicationReviewResponse:
+        """Atomically accept a PENDING application and issue one Standard ticket per member."""
+        now = datetime.now(UTC)
+        app_meta = self.team_repository.get_application_by_id(db, application_id)
+        if app_meta is None:
+            raise TeamNotFoundError("Application not found.")
+
+        issued_responses: list[TicketWithQRResponse] = []
+        try:
+            event = self.team_repository.get_event_for_update(db, app_meta.event_id)
+            if event is None:
+                raise TeamNotFoundError("Event not found.")
+
+            standard_category = self.team_repository.get_standard_category_for_update(db, event.id)
+
+            application = self.team_repository.get_application_by_id_for_update(db, application_id)
+            if application is None:
+                raise TeamNotFoundError("Application not found.")
+
+            team = self.team_repository.get_team_by_id_for_update(db, application.team_id)
+            if team is None:
+                raise TeamNotFoundError("Team not found.")
+
+            members = self.team_repository.list_members_by_team_for_update(db, team.id)
+
+            self.authorization_service.ensure_club_manager(
+                db,
+                user=current_user,
+                club_id=event.club_id,
+            )
+
+            if event.registration_type != RegistrationType.TEAM:
+                raise TeamConflictError("Only TEAM events can accept hackathon team applications.")
+            if event.status != EventStatus.PUBLISHED:
+                raise TeamConflictError("Applications can only be reviewed for published events.")
+            if now >= _ensure_utc(event.ends_at):
+                raise TeamConflictError("Cannot review applications after the event has ended.")
+
+            if team.event_id != event.id or application.event_id != event.id:
+                raise TeamConflictError("Application and team do not belong to the same event.")
+
+            if application.status != ApplicationStatus.PENDING:
+                raise TeamConflictError("Only pending applications can be accepted.")
+
+            if standard_category is None or not standard_category.is_active:
+                raise TeamConflictError(
+                    "Active Standard ticket category not found for this team event."
+                )
+
+            self._validate_team_ready_for_application(db, event=event, team=team, members=members)
+
+            seats_needed = len(members)
+            if (
+                event.capacity_type == CapacityType.LIMITED
+                and event.capacity is not None
+                and event.reserved_seats + seats_needed > event.capacity
+            ):
+                raise TeamConflictError("Insufficient event capacity to accept this team.")
+
+            if (
+                standard_category.quota is not None
+                and standard_category.reserved_count + seats_needed > standard_category.quota
+            ):
+                raise TeamConflictError(
+                    "Insufficient Standard ticket category quota to accept this team."
+                )
+
+            event.reserved_seats += seats_needed
+            standard_category.reserved_count += seats_needed
+
+            application.status = ApplicationStatus.ACCEPTED
+            application.reviewed_at = now
+            application.reviewed_by_id = current_user.id
+            application.rejection_reason = None
+
+            category_summary = TicketCategorySummary.model_validate(standard_category)
+            event_summary = TicketEventSummary.model_validate(event)
+
+            for member in members:
+                assert member.user_id is not None
+                ticket_id = uuid.uuid4()
+                qr_token = create_qr_token(ticket_id, event.id)
+                qr_token_hash = hash_qr_token(qr_token)
+                ticket = self.ticket_repository.create_ticket(
+                    db,
+                    ticket_id=ticket_id,
+                    event_id=event.id,
+                    category_id=standard_category.id,
+                    participant_id=member.user_id,
+                    team_member_id=member.id,
+                    holder_email=member.email,
+                    qr_token_hash=qr_token_hash,
+                )
+                issued_responses.append(
+                    TicketWithQRResponse(
+                        id=ticket.id,
+                        event_id=ticket.event_id,
+                        category_id=ticket.category_id,
+                        participant_id=ticket.participant_id,
+                        holder_email=ticket.holder_email,
+                        status=ticket.status,
+                        reserved_at=ticket.reserved_at,
+                        checked_in_at=ticket.checked_in_at,
+                        cancelled_at=ticket.cancelled_at,
+                        category=category_summary,
+                        event=event_summary,
+                        qr_token=qr_token,
+                    )
+                )
+
+            db.commit()
+        except (TeamNotFoundError, TeamConflictError, AuthorizationError):
+            db.rollback()
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise TeamConflictError(
+                "Unable to accept team application due to a capacity or active ticket conflict."
+            ) from exc
+
+        db.refresh(application)
+        loaded_team = self.team_repository.get_team_by_id(db, team.id)
+        if loaded_team is None:
+            raise RuntimeError("Accepted team could not be reloaded.")
+
+        return TeamApplicationReviewResponse(
+            application=TeamApplicationResponse.model_validate(application),
+            team=TeamResponse.model_validate(loaded_team),
+            issued_tickets_count=len(issued_responses),
+            tickets=issued_responses,
         )

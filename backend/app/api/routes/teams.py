@@ -277,6 +277,32 @@ def list_event_applications(
 
 
 @router.post(
+    "/applications/{application_id}/accept",
+    response_model=TeamApplicationReviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Accept a pending hackathon team application and issue Standard tickets",
+)
+def accept_team_application(
+    application_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeamApplicationReviewResponse:
+    """Atomically accept a PENDING application and issue one Standard ticket per member."""
+    try:
+        return team_service.accept_application(
+            db,
+            application_id=application_id,
+            current_user=current_user,
+        )
+    except TeamNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except TeamConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
     "/applications/{application_id}/reject",
     response_model=TeamApplicationReviewResponse,
     status_code=status.HTTP_200_OK,

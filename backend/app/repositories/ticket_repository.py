@@ -59,6 +59,7 @@ class TicketRepository:
         participant_id: uuid.UUID,
         holder_email: str,
         qr_token_hash: str,
+        team_member_id: uuid.UUID | None = None,
     ) -> Ticket:
         """Persist a new VALID Ticket and flush within the active transaction."""
         ticket = Ticket(
@@ -66,6 +67,7 @@ class TicketRepository:
             event_id=event_id,
             category_id=category_id,
             participant_id=participant_id,
+            team_member_id=team_member_id,
             holder_email=holder_email.strip().lower(),
             qr_token_hash=qr_token_hash,
             status=TicketStatus.VALID,

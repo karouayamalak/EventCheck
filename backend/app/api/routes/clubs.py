@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
+    get_current_user,
     get_optional_current_user,
     require_club_manager,
     require_university_admin,
@@ -70,6 +71,21 @@ def list_clubs(
         )
     except AuthorizationError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return [ClubResponse.model_validate(c) for c in clubs]
+
+
+@router.get(
+    "/me",
+    response_model=list[ClubResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List clubs managed by the current user",
+)
+def list_my_managed_clubs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ClubResponse]:
+    """Return clubs the authenticated user manages (or all clubs for University Admin)."""
+    clubs = club_service.list_my_managed_clubs(db, current_user=current_user)
     return [ClubResponse.model_validate(c) for c in clubs]
 
 

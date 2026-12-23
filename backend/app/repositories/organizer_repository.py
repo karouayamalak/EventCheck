@@ -117,6 +117,28 @@ class OrganizerRepository:
         )
         return list(db.execute(stmt).unique().all())
 
+    def list_assignments_by_user(
+        self,
+        db: Session,
+        user_id: uuid.UUID,
+    ) -> list[tuple[EventOrganizer, Event]]:
+        """List active EventOrganizer assignments for a user with their Events."""
+        stmt = (
+            select(EventOrganizer, Event)
+            .join(Event, Event.id == EventOrganizer.event_id)
+            .options(
+                selectinload(EventOrganizer.granted_permissions).joinedload(
+                    OrganizerPermission.permission
+                )
+            )
+            .where(
+                EventOrganizer.user_id == user_id,
+                EventOrganizer.is_active.is_(True),
+            )
+            .order_by(Event.starts_at.asc(), EventOrganizer.assigned_at.asc())
+        )
+        return list(db.execute(stmt).unique().all())
+
     def create_organizer(
         self,
         db: Session,

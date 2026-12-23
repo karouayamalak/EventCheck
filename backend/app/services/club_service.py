@@ -89,6 +89,17 @@ class ClubService:
             effective_status = status_filter
         return self.club_repository.list_clubs(db, status_filter=effective_status)
 
+    def list_my_managed_clubs(
+        self,
+        db: Session,
+        *,
+        current_user: User,
+    ) -> list[Club]:
+        """List clubs the authenticated user is authorized to manage."""
+        if self.authorization_service.is_university_admin(current_user):
+            return self.club_repository.list_clubs(db)
+        return self.club_repository.list_managed_clubs_by_user(db, current_user.id)
+
     def get_club(
         self,
         db: Session,

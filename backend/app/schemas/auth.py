@@ -70,3 +70,13 @@ class TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+
+
+class UserSearchResponse(BaseModel):
+    """Minimal safe user summary returned for manager/organizer assignment lookup."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: EmailStr
+    full_name: str

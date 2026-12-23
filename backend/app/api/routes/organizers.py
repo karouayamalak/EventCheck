@@ -10,6 +10,7 @@ from app.schemas.organizer import (
     EventOrganizerAssignRequest,
     EventOrganizerPermissionsUpdateRequest,
     EventOrganizerResponse,
+    MyOrganizerAssignmentResponse,
 )
 from app.services.authorization_service import AuthorizationError
 from app.services.organizer_service import (
@@ -20,6 +21,20 @@ from app.services.organizer_service import (
 
 router = APIRouter(tags=["Event Organizers"])
 organizer_service = OrganizerService()
+
+
+@router.get(
+    "/organizers/me",
+    response_model=list[MyOrganizerAssignmentResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List current user's active event organizer assignments",
+)
+def list_my_organizer_assignments(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[MyOrganizerAssignmentResponse]:
+    """Return active event organizer assignments and exact permissions for the current user."""
+    return organizer_service.list_my_assignments(db, current_user=current_user)
 
 
 @router.get(

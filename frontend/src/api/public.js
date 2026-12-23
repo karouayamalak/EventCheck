@@ -160,6 +160,7 @@ export function mapApiEventToScheduleItem(apiEvent, clubSlug, nowMs = Date.now()
     tier: isTeam ? 'hackathon' : 'conference',
     status: deriveEventDisplayStatus(apiEvent, nowMs),
     description: apiEvent.description || '',
+    categories: Array.isArray(apiEvent.categories) ? apiEvent.categories : [],
     registrationStatus: apiEvent.registration_status || 'OPEN',
     isLiveApi: true,
   };

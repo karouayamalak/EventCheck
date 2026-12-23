@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, LogOut, User, X } from 'lucide-react';
+import { ChevronDown, LogOut, Ticket, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
 import { ScrlText } from './ScrlText';
@@ -88,6 +88,12 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
               ))}
               {isAuthenticated ? (
                 <>
+                  <div className="nav-item">
+                    <a href="#passes" onClick={(e) => handleLink(e, '#passes')}>
+                      <Ticket size={14} strokeWidth={2.4} />
+                      <ScrlText>My Passes</ScrlText>
+                    </a>
+                  </div>
                   <div className="nav-item">
                     <a href="#account" onClick={(e) => handleLink(e, '#account')}>
                       <User size={14} strokeWidth={2.4} />
@@ -205,6 +211,13 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
           >
             {isAuthenticated ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <a
+                  href="#passes"
+                  onClick={(e) => handleLink(e, '#passes')}
+                  style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                >
+                  My Passes
+                </a>
                 <a
                   href="#account"
                   onClick={(e) => handleLink(e, '#account')}

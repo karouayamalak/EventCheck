@@ -1,5 +1,5 @@
 const CLUB_HASH_RE = /^#club\/([a-z0-9-]+)$/i;
-const PROTECTED_VIEWS = new Set(['account']);
+const PROTECTED_VIEWS = new Set(['account', 'passes']);
 const AUTH_VIEWS = new Set(['login', 'register']);
 
 /**
@@ -17,7 +17,12 @@ export function sanitizeReturnHash(candidate) {
     return null;
   }
 
-  if (lowerBase === '#account' || CLUB_HASH_RE.test(base) || /^#section-[a-z0-9-]+$/i.test(base)) {
+  if (
+    lowerBase === '#account' ||
+    lowerBase === '#passes' ||
+    CLUB_HASH_RE.test(base) ||
+    /^#section-[a-z0-9-]+$/i.test(base)
+  ) {
     return trimmed;
   }
 
@@ -55,9 +60,9 @@ export function parseHashRoute(hash = '') {
     };
   }
 
-  if (lowerBase === '#account') {
+  if (lowerBase === '#account' || lowerBase === '#passes') {
     return {
-      view: 'account',
+      view: lowerBase.slice(1),
       clubSlug: null,
       redirectTo: null,
     };

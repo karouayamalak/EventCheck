@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUpRight, CloudSun, QrCode, RefreshCw, Users, X } from 'lucide-react';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckSymbol } from './EventCheckBrand';
+import { TicketReservationPanel } from './TicketReservationPanel';
 
 const ROW_IDENTITY_STYLES = {
   soai: {
@@ -86,7 +87,7 @@ const ROW_IDENTITY_STYLES = {
   },
 };
 
-export function ScheduleSection({ sectionRef, onOpenClub }) {
+export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPasses }) {
   const [activeEvent, setActiveEvent] = useState(null);
   const [selectedClub, setSelectedClub] = useState('all');
   const { clubs, scheduleEvents, loading, error, isFallbackEvents, reload } = usePublicCatalog();
@@ -388,7 +389,20 @@ export function ScheduleSection({ sectionRef, onOpenClub }) {
                 </div>
               )}
 
-              {activeEvent.tier === 'hackathon' ? (
+              {activeEvent.isLiveApi ? (
+                <TicketReservationPanel
+                  event={activeEvent}
+                  returnHash="#section-schedule"
+                  onOpenLogin={(nextHash) => {
+                    setActiveEvent(null);
+                    onOpenLogin?.(nextHash);
+                  }}
+                  onOpenPasses={() => {
+                    setActiveEvent(null);
+                    onOpenPasses?.();
+                  }}
+                />
+              ) : activeEvent.tier === 'hackathon' ? (
                 <div
                   style={{
                     marginTop: 16,

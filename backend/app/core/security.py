@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,6 +16,10 @@ password_hasher = PasswordHash((Argon2Hasher(),))
 
 class InvalidTokenError(Exception):
     """Raised when a JWT access token is missing, malformed, expired, or invalid."""
+
+
+class InvalidQRTokenError(Exception):
+    """Raised when a QR ticket token is malformed or fails HMAC-SHA256 verification."""
 
 
 def hash_password(plain_password: str) -> str:
@@ -73,3 +79,48 @@ def decode_access_token(token: str) -> dict[str, Any]:
     except ValueError as exc:
         raise InvalidTokenError("Token subject claim must be a valid UUID.") from exc
     return payload
+
+
+def _sign_qr_payload(payload_str: str) -> str:
+    return hmac.new(
+        settings.qr_hmac_secret_key.encode("utf-8"),
+        payload_str.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def create_qr_token(ticket_id: uuid.UUID, event_id: uuid.UUID) -> str:
+    """Create a reproducible HMAC-SHA256 signed QR token (`v1.<ticket_id>.<event_id>.<sig>`)."""
+    payload_str = f"v1.{ticket_id}.{event_id}"
+    signature = _sign_qr_payload(payload_str)
+    return f"{payload_str}.{signature}"
+
+
+def hash_qr_token(token: str) -> str:
+    """Return the SHA-256 hex digest of a complete signed QR token."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def verify_qr_token(token: str) -> tuple[uuid.UUID, uuid.UUID]:
+    """Verify an HMAC-SHA256 signed QR token and return (ticket_id, event_id)."""
+    if not token or not isinstance(token, str):
+        raise InvalidQRTokenError("Missing QR token.")
+    parts = token.split(".")
+    if len(parts) != 4 or parts[0] != "v1":
+        raise InvalidQRTokenError("Invalid QR token format.")
+
+    _, ticket_raw, event_raw, provided_sig = parts
+    try:
+        ticket_id = uuid.UUID(ticket_raw)
+        event_id = uuid.UUID(event_raw)
+    except ValueError as exc:
+        raise InvalidQRTokenError("Invalid UUID in QR token.") from exc
+
+    if str(ticket_id) != ticket_raw or str(event_id) != event_raw:
+        raise InvalidQRTokenError("Non-canonical UUID in QR token.")
+
+    expected_sig = _sign_qr_payload(f"v1.{ticket_id}.{event_id}")
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        raise InvalidQRTokenError("Invalid QR token signature.")
+
+    return ticket_id, event_id

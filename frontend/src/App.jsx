@@ -17,6 +17,7 @@ import { AuthPage } from './components/AuthPage';
 import { ProtectedView } from './components/ProtectedView';
 import { AccountPage } from './components/AccountPage';
 import { MyPassesPage } from './components/MyPassesPage';
+import { ScannerAttendancePage } from './components/ScannerAttendancePage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -383,7 +384,9 @@ export function App() {
         selector === '#login' ||
         selector === '#register' ||
         selector === '#account' ||
-        selector === '#passes'
+        selector === '#passes' ||
+        selector === '#scanner' ||
+        selector === '#attendance'
       ) {
         navigateToHash(selector);
         return;
@@ -421,6 +424,23 @@ export function App() {
           onBackHome={backToLanding}
           onOpenClub={openClubPage}
           onOpenPasses={() => navigateToHash('#passes')}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'scanner' || route.view === 'attendance') {
+    return (
+      <ProtectedView
+        returnHash={`#${route.view}`}
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <ScannerAttendancePage
+          mode={route.view}
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
         />
       </ProtectedView>
     );

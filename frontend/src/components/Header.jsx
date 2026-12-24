@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, LogOut, ScanLine, Ticket, User, X } from 'lucide-react';
+import { ChevronDown, LogOut, ScanLine, Ticket, User, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canAccessScanner } from '../context/attendanceHelpers';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
@@ -103,6 +103,12 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                       </a>
                     </div>
                   )}
+                  <div className="nav-item">
+                    <a href="#teams" onClick={(e) => handleLink(e, '#teams')}>
+                      <Users size={14} strokeWidth={2.4} />
+                      <ScrlText>Teams</ScrlText>
+                    </a>
+                  </div>
                   <div className="nav-item">
                     <a href="#passes" onClick={(e) => handleLink(e, '#passes')}>
                       <Ticket size={14} strokeWidth={2.4} />
@@ -235,6 +241,13 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                     Scanner
                   </a>
                 )}
+                <a
+                  href="#teams"
+                  onClick={(e) => handleLink(e, '#teams')}
+                  style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                >
+                  Teams
+                </a>
                 <a
                   href="#passes"
                   onClick={(e) => handleLink(e, '#passes')}

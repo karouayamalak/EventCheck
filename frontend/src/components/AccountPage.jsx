@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Building2,
   CalendarCheck2,
+  ClipboardCheck,
   ClipboardList,
   LogOut,
   RefreshCw,
@@ -11,10 +12,12 @@ import {
   ShieldCheck,
   Ticket,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
+import { canReviewTeamApplications } from '../context/teamHelpers';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 
@@ -46,6 +49,10 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
     isUniversityAdmin,
     isClubManager,
     organizerAssignments,
+  });
+  const allowApplications = canReviewTeamApplications({
+    isUniversityAdmin,
+    isClubManager,
   });
 
   return (
@@ -123,6 +130,22 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
                 <button type="button" onClick={onOpenPasses} className="account-action-btn">
                   <Ticket size={14} /> My Passes ({tickets.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateHash?.('#teams')}
+                  className="account-action-btn"
+                >
+                  <Users size={14} /> My Teams
+                </button>
+                {allowApplications && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#applications')}
+                    className="account-action-btn"
+                  >
+                    <ClipboardCheck size={14} /> Team Applications
+                  </button>
+                )}
                 {allowScanner && (
                   <button
                     type="button"

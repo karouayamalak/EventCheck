@@ -87,7 +87,7 @@ const ROW_IDENTITY_STYLES = {
   },
 };
 
-export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPasses }) {
+export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPasses, onOpenTeams }) {
   const [activeEvent, setActiveEvent] = useState(null);
   const [selectedClub, setSelectedClub] = useState('all');
   const { clubs, scheduleEvents, loading, error, isFallbackEvents, reload } = usePublicCatalog();
@@ -400,6 +400,10 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
                   onOpenPasses={() => {
                     setActiveEvent(null);
                     onOpenPasses?.();
+                  }}
+                  onOpenTeams={(eventId) => {
+                    setActiveEvent(null);
+                    onOpenTeams?.(eventId);
                   }}
                 />
               ) : activeEvent.tier === 'hackathon' ? (

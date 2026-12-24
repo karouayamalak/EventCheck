@@ -18,6 +18,8 @@ import { ProtectedView } from './components/ProtectedView';
 import { AccountPage } from './components/AccountPage';
 import { MyPassesPage } from './components/MyPassesPage';
 import { ScannerAttendancePage } from './components/ScannerAttendancePage';
+import { TeamsPage } from './components/TeamsPage';
+import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -386,7 +388,9 @@ export function App() {
         selector === '#account' ||
         selector === '#passes' ||
         selector === '#scanner' ||
-        selector === '#attendance'
+        selector === '#attendance' ||
+        selector === '#teams' ||
+        selector === '#applications'
       ) {
         navigateToHash(selector);
         return;
@@ -446,6 +450,38 @@ export function App() {
     );
   }
 
+  if (route.view === 'teams') {
+    return (
+      <ProtectedView
+        returnHash={route.eventId ? `#teams?event=${route.eventId}` : '#teams'}
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <TeamsPage
+          initialEventId={route.eventId || null}
+          onBackHome={backToLanding}
+          onOpenPasses={() => navigateToHash('#passes')}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'applications') {
+    return (
+      <ProtectedView
+        returnHash="#applications"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <ApplicationsReviewPage
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
   if (route.view === 'passes') {
     return (
       <ProtectedView
@@ -472,6 +508,9 @@ export function App() {
         onSelectClub={openClubPage}
         onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
         onOpenPasses={() => navigateToHash('#passes')}
+        onOpenTeams={(eventId) =>
+          navigateToHash(eventId ? `#teams?event=${encodeURIComponent(eventId)}` : '#teams')
+        }
       />
     );
   }
@@ -511,6 +550,9 @@ export function App() {
           onOpenClub={openClubPage}
           onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
           onOpenPasses={() => navigateToHash('#passes')}
+          onOpenTeams={(eventId) =>
+            navigateToHash(eventId ? `#teams?event=${encodeURIComponent(eventId)}` : '#teams')
+          }
         />
 
         <EventMapSection sectionRef={mapRef} />

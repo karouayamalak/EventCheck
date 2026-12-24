@@ -194,7 +194,7 @@ function ClubSignatureBackdrop({ slug, accent, secondary }) {
   );
 }
 
-export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPasses }) {
+export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPasses, onOpenTeams }) {
   const { clubs, loading, error, reload, getClubBySlug } = usePublicCatalog();
 
   if (loading && clubs.length === 0) {
@@ -309,6 +309,7 @@ export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPa
       onSelectClub={onSelectClub}
       onOpenLogin={onOpenLogin}
       onOpenPasses={onOpenPasses}
+      onOpenTeams={onOpenTeams}
     />
   );
 }
@@ -321,6 +322,7 @@ function DefaultClubPage({
   onSelectClub,
   onOpenLogin,
   onOpenPasses,
+  onOpenTeams,
 }) {
   const club = propClub;
   const t = club.theme;
@@ -1252,6 +1254,10 @@ function DefaultClubPage({
                   onOpenPasses={() => {
                     setSelectedEvent(null);
                     onOpenPasses?.();
+                  }}
+                  onOpenTeams={(eventId) => {
+                    setSelectedEvent(null);
+                    onOpenTeams?.(eventId);
                   }}
                 />
               </div>

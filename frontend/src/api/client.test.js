@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiError, buildApiUrl, getApiBaseUrl } from './client.js';
+import { ApiError, apiDelete, buildApiUrl, getApiBaseUrl } from './client.js';
 import {
   getMe,
   getMyManagedClubs,
@@ -161,6 +161,28 @@ test('handles network failures cleanly', async () => {
         return true;
       }
     );
+  } finally {
+    restore();
+  }
+});
+
+test('apiDelete sends DELETE with Bearer token and handles 204 No Content', async () => {
+  let captured;
+  const restore = mockFetch(async (url, opts) => {
+    captured = { url, opts };
+    return {
+      ok: true,
+      status: 204,
+      headers: { get: () => null },
+    };
+  });
+
+  try {
+    const res = await apiDelete('/teams/t-1/members/m-1', { token: 'tok-del' });
+    assert.equal(res, null);
+    assert.equal(captured.url, 'http://127.0.0.1:8000/api/v1/teams/t-1/members/m-1');
+    assert.equal(captured.opts.method, 'DELETE');
+    assert.equal(captured.opts.headers.Authorization, 'Bearer tok-del');
   } finally {
     restore();
   }

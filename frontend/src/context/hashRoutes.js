@@ -1,6 +1,7 @@
 const CLUB_HASH_RE = /^#club\/([a-z0-9-]+)$/i;
-const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance']);
+const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications']);
 const AUTH_VIEWS = new Set(['login', 'register']);
+const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 /**
  * Sanitize an optional return-to hash so post-login navigation stays inside the app
@@ -22,9 +23,19 @@ export function sanitizeReturnHash(candidate) {
     lowerBase === '#passes' ||
     lowerBase === '#scanner' ||
     lowerBase === '#attendance' ||
+    lowerBase === '#teams' ||
+    lowerBase === '#applications' ||
     CLUB_HASH_RE.test(base) ||
     /^#section-[a-z0-9-]+$/i.test(base)
   ) {
+    if (lowerBase === '#teams' && trimmed.includes('?')) {
+      const q = trimmed.split('?')[1] || '';
+      const eventId = new URLSearchParams(q).get('event');
+      if (eventId && UUID_RE.test(eventId.trim())) {
+        return `#teams?event=${eventId.trim()}`;
+      }
+      return '#teams';
+    }
     return trimmed;
   }
 
@@ -62,11 +73,24 @@ export function parseHashRoute(hash = '') {
     };
   }
 
+  if (lowerBase === '#teams') {
+    const params = new URLSearchParams(queryPart);
+    const rawEventId = params.get('event');
+    const eventId = rawEventId && UUID_RE.test(rawEventId.trim()) ? rawEventId.trim() : null;
+    return {
+      view: 'teams',
+      clubSlug: null,
+      redirectTo: null,
+      eventId,
+    };
+  }
+
   if (
     lowerBase === '#account' ||
     lowerBase === '#passes' ||
     lowerBase === '#scanner' ||
-    lowerBase === '#attendance'
+    lowerBase === '#attendance' ||
+    lowerBase === '#applications'
   ) {
     return {
       view: lowerBase.slice(1),

@@ -6,12 +6,17 @@ import {
   canManageForms,
   canSubmitTeamFormResponse,
   canViewFormResponses,
+  createEmptyFormFieldDraft,
   formatDateAnswer,
+  formFieldToDraft,
   getAuthorizedFormEvents,
   getInitialFormValues,
   mapFormSubmitError,
+  moveFormFieldDraft,
+  shouldConfirmVersionedUpdate,
   sortFormFields,
   submitLinkedFormResponse,
+  validateAndBuildFormPayload,
 } from './formHelpers.js';
 
 test('permission boundaries separate form management from VIEW_FORM_RESPONSES', () => {
@@ -396,4 +401,104 @@ test('submitLinkedFormResponse enforces XOR target and submits exact ticket or t
   });
   assert.equal(forbRes.ok, false);
   assert.equal(forbRes.isForbidden, true);
+});
+
+test('form builder draft helpers convert, reorder immutably, and gate versioned updates', () => {
+  const empty = createEmptyFormFieldDraft();
+  assert.equal(empty.field_type, 'TEXT');
+  assert.equal(empty.is_required, false);
+
+  const mapped = formFieldToDraft({
+    id: 'f-1',
+    label: 'Bio',
+    field_type: 'TEXT',
+    is_required: true,
+    validation_rules_json: { multiline: true, min_length: 10, max_length: 200 },
+    options_json: null,
+  });
+  assert.equal(mapped.key, 'f-1');
+  assert.equal(mapped.multiline, true);
+  assert.equal(mapped.min_length, '10');
+  assert.equal(mapped.max_length, '200');
+
+  const drop = formFieldToDraft({
+    id: 'f-2',
+    label: 'Track',
+    field_type: 'DROPDOWN',
+    is_required: true,
+    options_json: ['AI', 'Web'],
+  });
+  assert.equal(drop.optionsText, 'AI\nWeb');
+
+  const original = [mapped, drop];
+  const reordered = moveFormFieldDraft(original, 1, 0);
+  assert.deepEqual(reordered.map((f) => f.key), ['f-2', 'f-1']);
+  assert.deepEqual(original.map((f) => f.key), ['f-1', 'f-2']);
+  // Out-of-bounds is a no-op
+  assert.deepEqual(moveFormFieldDraft(original, 0, -1).map((f) => f.key), ['f-1', 'f-2']);
+
+  assert.equal(shouldConfirmVersionedUpdate(null), false);
+  assert.equal(shouldConfirmVersionedUpdate({ id: 'form-1' }), true);
+});
+
+test('validateAndBuildFormPayload builds exact payloads for all 7 field types', () => {
+  const result = validateAndBuildFormPayload({
+    title: '  Hackathon Intake  ',
+    isActive: true,
+    fields: [
+      { label: 'Bio', field_type: 'TEXT', is_required: true, multiline: true, min_length: '5', max_length: '100' },
+      { label: 'Email', field_type: 'EMAIL', is_required: true },
+      { label: 'Age', field_type: 'NUMBER', is_required: false, min_value: '16', max_value: '99' },
+      { label: 'Track', field_type: 'DROPDOWN', is_required: true, optionsText: 'AI\n  Security \n' },
+      { label: 'Skills', field_type: 'MULTIPLE_CHOICE', is_required: false, optionsText: 'React\nPython' },
+      { label: 'Terms', field_type: 'CHECKBOX', is_required: true },
+      { label: 'Arrival', field_type: 'DATE', is_required: false },
+    ],
+  });
+
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.payload.title, 'Hackathon Intake');
+  assert.equal(result.payload.is_active, true);
+  assert.equal(result.payload.fields.length, 7);
+  assert.deepEqual(result.payload.fields[0], {
+    label: 'Bio',
+    field_type: 'TEXT',
+    is_required: true,
+    validation_rules_json: { multiline: true, min_length: 5, max_length: 100 },
+    options_json: null,
+    display_order: 0,
+  });
+  assert.deepEqual(result.payload.fields[2], {
+    label: 'Age',
+    field_type: 'NUMBER',
+    is_required: false,
+    validation_rules_json: { min_value: 16, max_value: 99 },
+    options_json: null,
+    display_order: 2,
+  });
+  assert.deepEqual(result.payload.fields[3].options_json, ['AI', 'Security']);
+  assert.equal(result.payload.fields[3].display_order, 3);
+  assert.deepEqual(result.payload.fields[4].options_json, ['React', 'Python']);
+  assert.equal(result.payload.fields[5].validation_rules_json, null);
+  assert.equal(result.payload.fields[6].display_order, 6);
+});
+
+test('validateAndBuildFormPayload rejects invalid titles, options, and validation bounds', () => {
+  const emptyTitleAndFields = validateAndBuildFormPayload({ title: 'A', fields: [] });
+  assert.equal(emptyTitleAndFields.valid, false);
+  assert.equal(emptyTitleAndFields.errors.length, 2);
+
+  const invalidFields = validateAndBuildFormPayload({
+    title: 'Valid Title',
+    fields: [
+      { label: '', field_type: 'TEXT' },
+      { label: 'Dup', field_type: 'DROPDOWN', optionsText: 'A\nA' },
+      { label: 'NoOpts', field_type: 'MULTIPLE_CHOICE', optionsText: '   ' },
+      { label: 'BadLen', field_type: 'TEXT', min_length: '20', max_length: '5' },
+      { label: 'BadNum', field_type: 'NUMBER', min_value: '10', max_value: '2' },
+    ],
+  });
+  assert.equal(invalidFields.valid, false);
+  assert.equal(invalidFields.errors.length, 5);
 });

@@ -1,5 +1,5 @@
 const CLUB_HASH_RE = /^#club\/([a-z0-9-]+)$/i;
-const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications']);
+const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications', 'forms']);
 const AUTH_VIEWS = new Set(['login', 'register']);
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -25,6 +25,7 @@ export function sanitizeReturnHash(candidate) {
     lowerBase === '#attendance' ||
     lowerBase === '#teams' ||
     lowerBase === '#applications' ||
+    lowerBase === '#forms' ||
     CLUB_HASH_RE.test(base) ||
     /^#section-[a-z0-9-]+$/i.test(base)
   ) {
@@ -90,7 +91,8 @@ export function parseHashRoute(hash = '') {
     lowerBase === '#passes' ||
     lowerBase === '#scanner' ||
     lowerBase === '#attendance' ||
-    lowerBase === '#applications'
+    lowerBase === '#applications' ||
+    lowerBase === '#forms'
   ) {
     return {
       view: lowerBase.slice(1),

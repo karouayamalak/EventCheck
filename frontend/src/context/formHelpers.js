@@ -487,3 +487,213 @@ export async function submitLinkedFormResponse({
     };
   }
 }
+
+let draftKeySeq = 0;
+function nextDraftKey() {
+  draftKeySeq += 1;
+  return `field-draft-${draftKeySeq}`;
+}
+
+/**
+ * Create a new blank field draft for the Form Builder UI.
+ */
+export function createEmptyFormFieldDraft() {
+  return {
+    key: nextDraftKey(),
+    label: '',
+    field_type: 'TEXT',
+    is_required: false,
+    multiline: false,
+    min_length: '',
+    max_length: '',
+    min_value: '',
+    max_value: '',
+    optionsText: '',
+  };
+}
+
+/**
+ * Convert a backend FormFieldResponse into an editable builder draft.
+ */
+export function formFieldToDraft(field) {
+  const rules = field?.validation_rules_json || {};
+  const options = Array.isArray(field?.options_json) ? field.options_json : [];
+  const minVal = rules.min_value ?? rules.min;
+  const maxVal = rules.max_value ?? rules.max;
+
+  return {
+    key: field?.id || nextDraftKey(),
+    label: field?.label || '',
+    field_type: FORM_FIELD_TYPES.includes(field?.field_type) ? field.field_type : 'TEXT',
+    is_required: Boolean(field?.is_required),
+    multiline: Boolean(rules.multiline),
+    min_length: rules.min_length != null ? String(rules.min_length) : '',
+    max_length: rules.max_length != null ? String(rules.max_length) : '',
+    min_value: minVal != null ? String(minVal) : '',
+    max_value: maxVal != null ? String(maxVal) : '',
+    optionsText: options.join('\n'),
+  };
+}
+
+/**
+ * Reorder a list of field drafts immutably.
+ */
+export function moveFormFieldDraft(fields = [], fromIndex, toIndex) {
+  const list = Array.isArray(fields) ? [...fields] : [];
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length ||
+    fromIndex === toIndex
+  ) {
+    return list;
+  }
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(toIndex, 0, moved);
+  return list;
+}
+
+/**
+ * Validate builder inputs and construct an exact backend EventFormCreateRequest /
+ * EventFormUpdateRequest payload (matching backend/app/schemas/form.py).
+ */
+export function validateAndBuildFormPayload({ title = '', isActive = true, fields = [] } = {}) {
+  const errors = [];
+  const cleanedTitle = String(title || '').trim();
+
+  if (cleanedTitle.length < 2) {
+    errors.push('Form title must be at least 2 characters.');
+  } else if (cleanedTitle.length > 200) {
+    errors.push('Form title must be at most 200 characters.');
+  }
+
+  if (!Array.isArray(fields) || fields.length === 0) {
+    errors.push('Add at least one field to the form.');
+  }
+
+  const builtFields = [];
+
+  (Array.isArray(fields) ? fields : []).forEach((draft, idx) => {
+    const position = idx + 1;
+    const label = String(draft?.label || '').trim();
+    const fieldType = draft?.field_type;
+
+    if (!label) {
+      errors.push(`Field #${position}: label is required.`);
+    } else if (label.length > 200) {
+      errors.push(`Field #${position}: label must be at most 200 characters.`);
+    }
+
+    if (!FORM_FIELD_TYPES.includes(fieldType)) {
+      errors.push(`Field #${position}: unsupported field type.`);
+      return;
+    }
+
+    let optionsJson = null;
+    if (fieldType === 'DROPDOWN' || fieldType === 'MULTIPLE_CHOICE') {
+      const rawLines = String(draft?.optionsText || '').split(/\r?\n/);
+      const cleaned = rawLines.map((line) => line.trim()).filter((line) => line.length > 0);
+      if (cleaned.length === 0) {
+        errors.push(`Field #${position} (${label || fieldType}): add at least one option.`);
+      } else if (new Set(cleaned).size !== cleaned.length) {
+        errors.push(`Field #${position} (${label || fieldType}): options must be unique.`);
+      } else {
+        optionsJson = cleaned;
+      }
+    }
+
+    const rules = {};
+    if (fieldType === 'TEXT') {
+      if (draft?.multiline) {
+        rules.multiline = true;
+      }
+      const hasMin = String(draft?.min_length ?? '').trim() !== '';
+      const hasMax = String(draft?.max_length ?? '').trim() !== '';
+      const minLen = hasMin ? Number(draft.min_length) : null;
+      const maxLen = hasMax ? Number(draft.max_length) : null;
+
+      if (hasMin && (!Number.isInteger(minLen) || minLen < 0)) {
+        errors.push(`Field #${position}: minimum length must be a non-negative integer.`);
+      }
+      if (hasMax && (!Number.isInteger(maxLen) || maxLen < 0)) {
+        errors.push(`Field #${position}: maximum length must be a non-negative integer.`);
+      }
+      if (
+        hasMin &&
+        hasMax &&
+        Number.isInteger(minLen) &&
+        Number.isInteger(maxLen) &&
+        minLen > maxLen
+      ) {
+        errors.push(`Field #${position}: minimum length cannot exceed maximum length.`);
+      }
+      if (hasMin && Number.isInteger(minLen) && minLen >= 0) {
+        rules.min_length = minLen;
+      }
+      if (hasMax && Number.isInteger(maxLen) && maxLen >= 0) {
+        rules.max_length = maxLen;
+      }
+    }
+
+    if (fieldType === 'NUMBER') {
+      const hasMin = String(draft?.min_value ?? '').trim() !== '';
+      const hasMax = String(draft?.max_value ?? '').trim() !== '';
+      const minVal = hasMin ? Number(draft.min_value) : null;
+      const maxVal = hasMax ? Number(draft.max_value) : null;
+
+      if (hasMin && !Number.isFinite(minVal)) {
+        errors.push(`Field #${position}: minimum value must be a valid number.`);
+      }
+      if (hasMax && !Number.isFinite(maxVal)) {
+        errors.push(`Field #${position}: maximum value must be a valid number.`);
+      }
+      if (
+        hasMin &&
+        hasMax &&
+        Number.isFinite(minVal) &&
+        Number.isFinite(maxVal) &&
+        minVal > maxVal
+      ) {
+        errors.push(`Field #${position}: minimum value cannot exceed maximum value.`);
+      }
+      if (hasMin && Number.isFinite(minVal)) {
+        rules.min_value = minVal;
+      }
+      if (hasMax && Number.isFinite(maxVal)) {
+        rules.max_value = maxVal;
+      }
+    }
+
+    builtFields.push({
+      label,
+      field_type: fieldType,
+      is_required: Boolean(draft?.is_required),
+      validation_rules_json: Object.keys(rules).length > 0 ? rules : null,
+      options_json: optionsJson,
+      display_order: idx,
+    });
+  });
+
+  if (errors.length > 0) {
+    return { valid: false, payload: null, errors };
+  }
+
+  return {
+    valid: true,
+    payload: {
+      title: cleanedTitle,
+      is_active: Boolean(isActive),
+      fields: builtFields,
+    },
+    errors: [],
+  };
+}
+
+/**
+ * Determine whether saving an update requires a versioning confirmation warning.
+ * The backend creates a new version automatically when responses already exist.
+ */
+export function shouldConfirmVersionedUpdate(editingForm) {
+  return Boolean(editingForm?.id);
+}

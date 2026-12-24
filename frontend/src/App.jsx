@@ -20,6 +20,7 @@ import { MyPassesPage } from './components/MyPassesPage';
 import { ScannerAttendancePage } from './components/ScannerAttendancePage';
 import { TeamsPage } from './components/TeamsPage';
 import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
+import { FormBuilderPage } from './components/FormBuilderPage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -390,7 +391,8 @@ export function App() {
         selector === '#scanner' ||
         selector === '#attendance' ||
         selector === '#teams' ||
-        selector === '#applications'
+        selector === '#applications' ||
+        selector === '#forms'
       ) {
         navigateToHash(selector);
         return;
@@ -475,6 +477,21 @@ export function App() {
         onBackHome={backToLanding}
       >
         <ApplicationsReviewPage
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'forms') {
+    return (
+      <ProtectedView
+        returnHash="#forms"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <FormBuilderPage
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />

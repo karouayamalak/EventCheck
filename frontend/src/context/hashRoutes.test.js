@@ -66,6 +66,7 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
   assert.equal(isProtectedView('attendance'), true);
   assert.equal(isProtectedView('teams'), true);
   assert.equal(isProtectedView('applications'), true);
+  assert.equal(isProtectedView('forms'), true);
   assert.equal(isProtectedView('club'), false);
   assert.deepEqual(parseHashRoute('#scanner'), {
     view: 'scanner',
@@ -88,6 +89,12 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
     clubSlug: null,
     redirectTo: null,
   });
+  assert.deepEqual(parseHashRoute('#forms'), {
+    view: 'forms',
+    clubSlug: null,
+    redirectTo: null,
+  });
+  assert.equal(sanitizeReturnHash('#forms'), '#forms');
   // Strips unexpected query params (such as raw invite tokens) from return hashes
   assert.equal(sanitizeReturnHash('#teams?invite=secret-token'), '#teams');
   assert.equal(

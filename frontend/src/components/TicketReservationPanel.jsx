@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Lock, Ticket, Users } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Lock, Ticket, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import { TicketQrCode } from './TicketQrCode';
@@ -9,6 +9,7 @@ export function TicketReservationPanel({
   returnHash = '#section-schedule',
   onOpenLogin,
   onOpenPasses,
+  onOpenTeams,
 }) {
   const { isAuthenticated } = useAuth();
   const { reserve, getActiveTicketForEvent } = useTickets();
@@ -31,7 +32,22 @@ export function TicketReservationPanel({
     return null;
   }
 
-  if (event.mode === 'TEAM') {
+  const isTeamEvent =
+    event.mode === 'TEAM' ||
+    event.registrationType === 'TEAM' ||
+    event.registration_type === 'TEAM' ||
+    event.tier === 'hackathon';
+
+  if (isTeamEvent) {
+    const handleOpenTeams = () => {
+      const targetHash = `#teams?event=${encodeURIComponent(event.id)}`;
+      if (onOpenTeams) {
+        onOpenTeams(event.id);
+      } else {
+        window.location.hash = targetHash;
+      }
+    };
+
     return (
       <div
         style={{
@@ -42,14 +58,40 @@ export function TicketReservationPanel({
           borderLeft: '3px solid #304ffe',
           fontSize: 13,
           lineHeight: 1.5,
+          display: 'grid',
+          gap: 10,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
           <Users size={16} /> Team Registration Event
         </div>
-        <div style={{ marginTop: 4 }}>
-          Team creation, invitations, and hackathon applications will be connected in the next
-          milestone.
+        <div>
+          Hackathon participants register as teams. Pending applications consume{' '}
+          <strong>0 seats</strong> and QR tickets are issued individually only after club review
+          and acceptance.
+        </div>
+        <div>
+          <button
+            type="button"
+            onClick={handleOpenTeams}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: '#304ffe',
+              color: '#ffffff',
+              fontWeight: 800,
+              fontSize: 12,
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+            }}
+          >
+            <span>Open Team Workspace</span>
+            <ArrowUpRight size={14} />
+          </button>
         </div>
       </div>
     );

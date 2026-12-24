@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  ClipboardList,
   MapPin,
   RefreshCw,
   Ticket,
@@ -9,8 +10,10 @@ import {
 } from 'lucide-react';
 import { canCancelTicket } from '../api/tickets';
 import { formatEventDate, formatEventTimeRange } from '../api/public';
+import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
 import { ScrlText } from './ScrlText';
 import { TicketQrCode } from './TicketQrCode';
 
@@ -22,9 +25,11 @@ const STATUS_LABELS = {
 };
 
 export function MyPassesPage({ onBackHome, onOpenSchedule }) {
+  const { logout } = useAuth();
   const { tickets, loading, error, reloadTickets, cancel } = useTickets();
   const [confirmingId, setConfirmingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [expandedFormTicketId, setExpandedFormTicketId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
 
@@ -183,6 +188,38 @@ export function MyPassesPage({ onBackHome, onOpenSchedule }) {
                       label={`QR pass for ${eventTitle}`}
                     />
                   </div>
+
+                  {ticket.status === 'VALID' && (ticket.event?.id || ticket.event_id) && (
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedFormTicketId((prev) =>
+                            prev === ticket.id ? null : ticket.id
+                          )
+                        }
+                        className="account-action-btn"
+                      >
+                        <ClipboardList size={14} />
+                        <span>
+                          {expandedFormTicketId === ticket.id
+                            ? 'Hide Registration Form'
+                            : 'Registration Form'}
+                        </span>
+                      </button>
+
+                      {expandedFormTicketId === ticket.id && (
+                        <EventRegistrationFormPanel
+                          eventId={ticket.event?.id || ticket.event_id}
+                          eventTitle={eventTitle}
+                          ticketId={ticket.id}
+                          compact
+                          showEmptyState
+                          onUnauthorized={logout}
+                        />
+                      )}
+                    </div>
+                  )}
 
                   {cancellable && (
                     <div style={{ display: 'grid', gap: 10 }}>

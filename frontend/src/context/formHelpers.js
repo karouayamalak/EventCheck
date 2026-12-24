@@ -1,3 +1,4 @@
+import { submitEventFormResponse } from '../api/forms.js';
 import { hasOrganizerPermission } from './attendanceHelpers.js';
 
 export const FORM_FIELD_TYPES = [
@@ -297,4 +298,192 @@ export function buildFormAnswersPayload(fields = [], rawValues = {}) {
     answers,
     errors,
   };
+}
+
+/**
+ * Sort form fields by backend-provided display_order ascending, keeping original order for ties.
+ */
+export function sortFormFields(fields = []) {
+  return [...(Array.isArray(fields) ? fields : [])]
+    .map((field, index) => ({ field, index }))
+    .sort((a, b) => {
+      const orderA = Number.isFinite(Number(a.field?.display_order))
+        ? Number(a.field.display_order)
+        : 0;
+      const orderB = Number.isFinite(Number(b.field?.display_order))
+        ? Number(b.field.display_order)
+        : 0;
+      if (orderA !== orderB) return orderA - orderB;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.field);
+}
+
+/**
+ * Build initial controlled state values for a form's fields.
+ */
+export function getInitialFormValues(fields = []) {
+  const values = {};
+  for (const field of fields || []) {
+    if (!field?.id) continue;
+    if (field.field_type === 'CHECKBOX') {
+      values[field.id] = false;
+    } else if (field.field_type === 'MULTIPLE_CHOICE') {
+      values[field.id] = [];
+    } else {
+      values[field.id] = '';
+    }
+  }
+  return values;
+}
+
+/**
+ * Normalize backend errors returned by form fetch/submit endpoints.
+ */
+export function mapFormSubmitError(err) {
+  const status = err?.status ?? null;
+  const isUnauthorized = Boolean(err?.isUnauthorized) || status === 401;
+  const isForbidden = status === 403;
+  const isNotFound = status === 404;
+  const isAlreadySubmitted = status === 409;
+  const isValidationError = status === 422;
+
+  let message = err?.message || 'Unable to submit the registration form. Please try again.';
+  if (isAlreadySubmitted) {
+    message =
+      err?.message ||
+      'A form response has already been submitted for this registration.';
+  } else if (isUnauthorized) {
+    message = 'Your session has expired. Please sign in again to submit this form.';
+  } else if (isForbidden) {
+    message =
+      err?.message || 'You are not authorized to submit a form response for this registration.';
+  } else if (isNotFound) {
+    message = err?.message || 'No active registration form is currently available for this event.';
+  }
+
+  return {
+    status,
+    message,
+    isUnauthorized,
+    isForbidden,
+    isNotFound,
+    isAlreadySubmitted,
+    isValidationError,
+  };
+}
+
+/**
+ * Check whether the current user can submit a form response for a team application.
+ * Matches backend authorization: team leader OR linked member with ACCEPTED invitation status.
+ */
+export function canSubmitTeamFormResponse(team, user) {
+  if (!team || !team.application?.id || !user?.id) {
+    return false;
+  }
+  if (team.leader_user_id === user.id) {
+    return true;
+  }
+  const members = Array.isArray(team.members) ? team.members : [];
+  return members.some(
+    (member) =>
+      member &&
+      member.user_id === user.id &&
+      member.invitation_status === 'ACCEPTED'
+  );
+}
+
+/**
+ * Validate answers and submit a linked form response using exactly one of
+ * `ticketId` or `teamApplicationId`.
+ */
+export async function submitLinkedFormResponse({
+  token,
+  eventId,
+  form,
+  rawValues = {},
+  ticketId = null,
+  teamApplicationId = null,
+  submitFn = submitEventFormResponse,
+}) {
+  const hasTicket = Boolean(ticketId);
+  const hasTeamApp = Boolean(teamApplicationId);
+
+  if (hasTicket === hasTeamApp) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      status: null,
+      message: 'Provide exactly one valid ticket or team application to submit this form.',
+      isUnauthorized: false,
+      isForbidden: false,
+      isNotFound: false,
+      isAlreadySubmitted: false,
+      isValidationError: false,
+    };
+  }
+
+  if (!eventId || !form?.id) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      status: null,
+      message: 'Active registration form information is missing.',
+      isUnauthorized: false,
+      isForbidden: false,
+      isNotFound: true,
+      isAlreadySubmitted: false,
+      isValidationError: false,
+    };
+  }
+
+  if (!token) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      status: 401,
+      message: 'Please sign in before submitting this registration form.',
+      isUnauthorized: true,
+      isForbidden: false,
+      isNotFound: false,
+      isAlreadySubmitted: false,
+      isValidationError: false,
+    };
+  }
+
+  const orderedFields = sortFormFields(form.fields);
+  const validation = buildFormAnswersPayload(orderedFields, rawValues);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      fieldErrors: validation.errors,
+      status: null,
+      message: 'Please fix the highlighted fields before submitting.',
+      isUnauthorized: false,
+      isForbidden: false,
+      isNotFound: false,
+      isAlreadySubmitted: false,
+      isValidationError: true,
+    };
+  }
+
+  const payload = {
+    answers: validation.answers,
+    ...(hasTicket ? { ticket_id: ticketId } : { team_application_id: teamApplicationId }),
+  };
+
+  try {
+    const response = await submitFn(token, eventId, payload);
+    return {
+      ok: true,
+      response,
+      fieldErrors: {},
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      ...mapFormSubmitError(err),
+    };
+  }
 }

@@ -3,6 +3,7 @@ import { ArrowUpRight, CheckCircle2, Lock, Ticket, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import { TicketQrCode } from './TicketQrCode';
+import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
 
 export function TicketReservationPanel({
   event,
@@ -11,7 +12,7 @@ export function TicketReservationPanel({
   onOpenPasses,
   onOpenTeams,
 }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
   const { reserve, getActiveTicketForEvent } = useTickets();
 
   const activeCategories = (event?.categories || []).filter((c) => c.is_active);
@@ -93,6 +94,16 @@ export function TicketReservationPanel({
             <ArrowUpRight size={14} />
           </button>
         </div>
+
+        {displayTicket.status === 'VALID' && displayTicket.id && (
+          <EventRegistrationFormPanel
+            eventId={event.id}
+            eventTitle={event.title}
+            ticketId={displayTicket.id}
+            compact
+            onUnauthorized={logout}
+          />
+        )}
       </div>
     );
   }
@@ -192,6 +203,16 @@ export function TicketReservationPanel({
             </button>
           </div>
         </div>
+
+        {displayTicket.status === 'VALID' && displayTicket.id && (
+          <EventRegistrationFormPanel
+            eventId={event.id}
+            eventTitle={event.title}
+            ticketId={displayTicket.id}
+            compact
+            onUnauthorized={logout}
+          />
+        )}
       </div>
     );
   }

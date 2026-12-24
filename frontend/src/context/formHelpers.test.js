@@ -4,9 +4,14 @@ import assert from 'node:assert/strict';
 import {
   buildFormAnswersPayload,
   canManageForms,
+  canSubmitTeamFormResponse,
   canViewFormResponses,
   formatDateAnswer,
   getAuthorizedFormEvents,
+  getInitialFormValues,
+  mapFormSubmitError,
+  sortFormFields,
+  submitLinkedFormResponse,
 } from './formHelpers.js';
 
 test('permission boundaries separate form management from VIEW_FORM_RESPONSES', () => {
@@ -135,4 +140,260 @@ test('buildFormAnswersPayload flags required, invalid number, date, dropdown, mu
   assert.match(res.errors['f-multi'], /invalid option/i);
   assert.match(res.errors['f-check'], /must be checked/i);
   assert.match(res.errors['f-date'], /YYYY-MM-DD/);
+});
+
+test('sortFormFields orders by display_order and preserves tie order', () => {
+  const fields = [
+    { id: 'c', display_order: 2 },
+    { id: 'a1', display_order: 0 },
+    { id: 'b', display_order: 1 },
+    { id: 'a2', display_order: 0 },
+  ];
+  assert.deepEqual(
+    sortFormFields(fields).map((f) => f.id),
+    ['a1', 'a2', 'b', 'c']
+  );
+  // Does not mutate original array
+  assert.deepEqual(
+    fields.map((f) => f.id),
+    ['c', 'a1', 'b', 'a2']
+  );
+});
+
+test('getInitialFormValues initializes all seven field types safely', () => {
+  const fields = [
+    { id: 'f-text', field_type: 'TEXT' },
+    { id: 'f-email', field_type: 'EMAIL' },
+    { id: 'f-num', field_type: 'NUMBER' },
+    { id: 'f-drop', field_type: 'DROPDOWN' },
+    { id: 'f-multi', field_type: 'MULTIPLE_CHOICE' },
+    { id: 'f-check', field_type: 'CHECKBOX' },
+    { id: 'f-date', field_type: 'DATE' },
+  ];
+  assert.deepEqual(getInitialFormValues(fields), {
+    'f-text': '',
+    'f-email': '',
+    'f-num': '',
+    'f-drop': '',
+    'f-multi': [],
+    'f-check': false,
+    'f-date': '',
+  });
+});
+
+test('canSubmitTeamFormResponse matches backend leader and accepted-member rules', () => {
+  const baseTeam = {
+    id: 't-1',
+    leader_user_id: 'u-leader',
+    application: { id: 'app-1', status: 'PENDING' },
+    members: [
+      { user_id: 'u-leader', invitation_status: 'ACCEPTED' },
+      { user_id: 'u-accepted', invitation_status: 'ACCEPTED' },
+      { user_id: 'u-pending', invitation_status: 'PENDING' },
+      { user_id: 'u-declined', invitation_status: 'DECLINED' },
+      { user_id: 'u-expired', invitation_status: 'EXPIRED' },
+      { user_id: 'u-notsent', invitation_status: 'NOT_SENT' },
+    ],
+  };
+
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-leader' }), true);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-accepted' }), true);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-pending' }), false);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-declined' }), false);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-expired' }), false);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-notsent' }), false);
+  assert.equal(canSubmitTeamFormResponse(baseTeam, { id: 'u-stranger' }), false);
+  assert.equal(
+    canSubmitTeamFormResponse({ ...baseTeam, application: null }, { id: 'u-leader' }),
+    false
+  );
+});
+
+test('mapFormSubmitError classifies 401, 403, 404, 409, and 422 responses', () => {
+  const e409 = mapFormSubmitError({ status: 409, message: 'Response already submitted.' });
+  assert.equal(e409.isAlreadySubmitted, true);
+  assert.match(e409.message, /already submitted/i);
+
+  const e422 = mapFormSubmitError({ status: 422, message: 'Invalid answer format.' });
+  assert.equal(e422.isValidationError, true);
+  assert.equal(e422.message, 'Invalid answer format.');
+
+  const e401 = mapFormSubmitError({ status: 401 });
+  assert.equal(e401.isUnauthorized, true);
+
+  const e403 = mapFormSubmitError({ status: 403 });
+  assert.equal(e403.isForbidden, true);
+
+  const e404 = mapFormSubmitError({ status: 404 });
+  assert.equal(e404.isNotFound, true);
+});
+
+test('submitLinkedFormResponse enforces XOR target and submits exact ticket or team payloads', async () => {
+  const form = {
+    id: 'form-1',
+    fields: [
+      { id: 'f-name', label: 'Full Name', field_type: 'TEXT', is_required: true, display_order: 1 },
+      { id: 'f-notes', label: 'Notes', field_type: 'TEXT', is_required: false, display_order: 2 },
+    ],
+  };
+
+  let calls = [];
+  const mockSubmit = async (token, eventId, payload) => {
+    calls.push({ token, eventId, payload });
+    return { id: 'resp-1', ...payload };
+  };
+
+  // Missing target
+  const missingTarget = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    submitFn: mockSubmit,
+  });
+  assert.equal(missingTarget.ok, false);
+  assert.equal(calls.length, 0);
+
+  // Both targets provided
+  const bothTargets = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    ticketId: 'tkt-1',
+    teamApplicationId: 'app-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(bothTargets.ok, false);
+  assert.equal(calls.length, 0);
+
+  // No active form
+  const noForm = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form: null,
+    rawValues: {},
+    ticketId: 'tkt-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(noForm.ok, false);
+  assert.equal(noForm.isNotFound, true);
+  assert.equal(calls.length, 0);
+
+  // Missing auth token
+  const noToken = await submitLinkedFormResponse({
+    token: null,
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    ticketId: 'tkt-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(noToken.ok, false);
+  assert.equal(noToken.isUnauthorized, true);
+  assert.equal(calls.length, 0);
+
+  // Valid individual ticket submission (omits blank optional field)
+  const ticketRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': '  Alice  ', 'f-notes': '   ' },
+    ticketId: 'tkt-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(ticketRes.ok, true);
+  assert.deepEqual(calls[0], {
+    token: 'tok',
+    eventId: 'evt-1',
+    payload: {
+      ticket_id: 'tkt-1',
+      answers: [{ field_id: 'f-name', value: 'Alice' }],
+    },
+  });
+
+  // Valid team application submission
+  const teamRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Team Alpha', 'f-notes': 'AI track' },
+    teamApplicationId: 'app-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(teamRes.ok, true);
+  assert.deepEqual(calls[1], {
+    token: 'tok',
+    eventId: 'evt-1',
+    payload: {
+      team_application_id: 'app-1',
+      answers: [
+        { field_id: 'f-name', value: 'Team Alpha' },
+        { field_id: 'f-notes', value: 'AI track' },
+      ],
+    },
+  });
+
+  // Client validation prevents API call
+  const invalidRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': '' },
+    ticketId: 'tkt-1',
+    submitFn: mockSubmit,
+  });
+  assert.equal(invalidRes.ok, false);
+  assert.equal(invalidRes.isValidationError, true);
+  assert.ok(invalidRes.fieldErrors['f-name']);
+  assert.equal(calls.length, 2);
+
+  // Backend 409 propagates cleanly
+  const dupRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    ticketId: 'tkt-1',
+    submitFn: async () => {
+      const err = new Error('Already submitted');
+      err.status = 409;
+      throw err;
+    },
+  });
+  assert.equal(dupRes.ok, false);
+  assert.equal(dupRes.isAlreadySubmitted, true);
+
+  // Backend 422 propagates cleanly
+  const valRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    ticketId: 'tkt-1',
+    submitFn: async () => {
+      const err = new Error('Backend rejected answer');
+      err.status = 422;
+      throw err;
+    },
+  });
+  assert.equal(valRes.ok, false);
+  assert.equal(valRes.isValidationError, true);
+  assert.equal(valRes.message, 'Backend rejected answer');
+
+  // Backend 403 propagates cleanly
+  const forbRes = await submitLinkedFormResponse({
+    token: 'tok',
+    eventId: 'evt-1',
+    form,
+    rawValues: { 'f-name': 'Alice' },
+    ticketId: 'tkt-1',
+    submitFn: async () => {
+      const err = new Error('Forbidden');
+      err.status = 403;
+      throw err;
+    },
+  });
+  assert.equal(forbRes.ok, false);
+  assert.equal(forbRes.isForbidden, true);
 });

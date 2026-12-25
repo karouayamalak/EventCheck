@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -177,7 +177,35 @@ class OpenMeteoClient:
         return payload
 
 
-def _parse_hourly_points(raw_hourly: dict[str, Any]) -> list[WeatherForecastPoint]:
+def _extract_venue_tz(payload: dict[str, Any] | None) -> timezone:
+    """Build fixed-offset tzinfo from Open-Meteo's utc_offset_seconds (default UTC)."""
+    if isinstance(payload, dict):
+        raw_offset = payload.get("utc_offset_seconds")
+        if raw_offset is not None and not isinstance(raw_offset, bool):
+            try:
+                return timezone(timedelta(seconds=int(raw_offset)))
+            except (TypeError, ValueError):
+                pass
+    return UTC
+
+
+def _coords_match(raw_cache: Any, coords: tuple[float, float]) -> bool:
+    """Return True if cached latitude/longitude match currently resolved coordinates."""
+    if not isinstance(raw_cache, dict):
+        return False
+    c_lat = raw_cache.get("latitude")
+    c_lon = raw_cache.get("longitude")
+    cached_coords = _valid_coordinates(c_lat, c_lon)
+    if cached_coords is None:
+        return False
+    return abs(cached_coords[0] - coords[0]) <= 1e-6 and abs(cached_coords[1] - coords[1]) <= 1e-6
+
+
+def _parse_hourly_points(
+    raw_hourly: dict[str, Any],
+    *,
+    venue_tz: timezone = UTC,
+) -> list[WeatherForecastPoint]:
     times = raw_hourly.get("time") or []
     temps = raw_hourly.get("temperature_2m") or []
     codes = raw_hourly.get("weather_code") or []
@@ -187,7 +215,10 @@ def _parse_hourly_points(raw_hourly: dict[str, Any]) -> list[WeatherForecastPoin
     points: list[WeatherForecastPoint] = []
     for idx, raw_time in enumerate(times):
         try:
-            parsed_time = _ensure_utc(datetime.fromisoformat(str(raw_time)))
+            parsed = datetime.fromisoformat(str(raw_time))
+            # Open-Meteo returns naive local timestamps when timezone=auto.
+            # Attach the venue's real UTC offset instead of mislabeling as UTC.
+            parsed_time = parsed.replace(tzinfo=venue_tz) if parsed.tzinfo is None else parsed
         except ValueError:
             continue
         code_val = codes[idx] if idx < len(codes) and codes[idx] is not None else None
@@ -463,11 +494,17 @@ class WeatherService:
         coords, location_name = resolved
 
         current_time = _ensure_utc(now or datetime.now(UTC))
-        event_start_local = event.starts_at
-        event_end_local = event.ends_at
-        event_start = _ensure_utc(event_start_local)
-        event_end = _ensure_utc(event_end_local)
-        event_dates = _build_event_dates(event_start_local, event_end_local)
+        event_start = _ensure_utc(event.starts_at)
+        event_end = _ensure_utc(event.ends_at)
+        cached_raw = (
+            event.weather_cache_json if isinstance(event.weather_cache_json, dict) else None
+        )
+        cached_coords_match = _coords_match(cached_raw, coords)
+        venue_tz = _extract_venue_tz(cached_raw) if cached_coords_match else UTC
+        event_dates = _build_event_dates(
+            event_start.astimezone(venue_tz),
+            event_end.astimezone(venue_tz),
+        )
 
         if event_end < current_time:
             return EventWeatherResponse(
@@ -481,7 +518,7 @@ class WeatherService:
             )
 
         horizon_limit = current_time + timedelta(days=self.forecast_horizon_days)
-        horizon_date = horizon_limit.date()
+        horizon_date = horizon_limit.astimezone(venue_tz).date()
         if event_start > horizon_limit:
             unavailable_days = [
                 DailyWeatherPoint(
@@ -505,8 +542,12 @@ class WeatherService:
                 daily=unavailable_days,
             )
 
-        # Serve fresh DB cache only if TTL is valid AND cached dates match the event range.
-        if event.weather_cached_at is not None and event.weather_cache_json is not None:
+        # Serve fresh DB cache only if TTL is valid, coordinates match, AND dates match.
+        if (
+            cached_coords_match
+            and event.weather_cached_at is not None
+            and event.weather_cache_json is not None
+        ):
             age = current_time - _ensure_utc(event.weather_cached_at)
             if age < timedelta(minutes=self.cache_ttl_minutes):
                 cached_resp = _build_from_cache(
@@ -523,9 +564,13 @@ class WeatherService:
                 ):
                     return cached_resp
 
-        in_range_dates = [d for d in event_dates if d <= horizon_date]
-        fetch_start = in_range_dates[0].isoformat()
-        fetch_end = in_range_dates[-1].isoformat()
+        # Pad fetch range by ±1 day so timezone=auto covers any UTC-12..UTC+14 local boundary.
+        padded_start = (event_start - timedelta(days=1)).date()
+        padded_end = min(
+            (event_end + timedelta(days=1)).date(), (horizon_limit + timedelta(days=1)).date()
+        )
+        fetch_start = padded_start.isoformat()
+        fetch_end = max(padded_start, padded_end).isoformat()
 
         try:
             raw_payload = self.client.fetch_hourly_forecast(
@@ -534,23 +579,32 @@ class WeatherService:
                 start_date=fetch_start,
                 end_date=fetch_end,
             )
-            points = _parse_hourly_points(raw_payload.get("hourly") or {})
+            venue_tz = _extract_venue_tz(raw_payload)
+            event_dates = _build_event_dates(
+                event_start.astimezone(venue_tz),
+                event_end.astimezone(venue_tz),
+            )
+            points = _parse_hourly_points(raw_payload.get("hourly") or {}, venue_tz=venue_tz)
             daily_map = _parse_daily_map(raw_payload.get("daily") or {})
             if not daily_map and points:
                 daily_map = _derive_daily_from_hourly(points)
             if not points and not daily_map:
                 raise WeatherUpstreamError("Open-Meteo returned no usable forecast entries.")
         except WeatherUpstreamError as exc:
-            stale_resp = _build_from_cache(
-                event,
-                coords,
-                location_name,
-                event_dates,
-                stale=True,
-                message=(
-                    "Showing cached weather forecast because Open-Meteo is "
-                    "temporarily unavailable."
-                ),
+            stale_resp = (
+                _build_from_cache(
+                    event,
+                    coords,
+                    location_name,
+                    event_dates,
+                    stale=True,
+                    message=(
+                        "Showing cached weather forecast because Open-Meteo is "
+                        "temporarily unavailable."
+                    ),
+                )
+                if cached_coords_match
+                else None
             )
             if stale_resp is not None:
                 return stale_resp
@@ -577,8 +631,14 @@ class WeatherService:
         selected = _select_target_point(points, event_start)
         first_avail = next((d for d in daily_cards if d.available), None)
 
+        offset = venue_tz.utcoffset(None)
+        offset_seconds = int(offset.total_seconds()) if offset is not None else 0
         event.weather_cache_json = {
             "source": "open-meteo",
+            "latitude": round(coords[0], 6),
+            "longitude": round(coords[1], 6),
+            "utc_offset_seconds": offset_seconds,
+            "timezone": (str(raw_payload.get("timezone")) if raw_payload.get("timezone") else None),
             "daily": [d.model_dump(mode="json") for d in daily_cards],
             "hourly": [pt.model_dump(mode="json") for pt in points[:72]],
         }

@@ -383,3 +383,162 @@ def test_weather_falls_back_to_primary_event_location_coordinates(
         assert res.latitude == pytest.approx(36.663770)
         assert len(res.daily) == 1
         assert fake.calls == 1
+
+
+def test_weather_uses_venue_local_timezone_for_midnight_crossing(
+    weather_env: tuple[sessionmaker[Session], TestClient, uuid.UUID],
+) -> None:
+    """UTC+1 and UTC-5 events crossing midnight UTC produce exact venue-local dates."""
+    session_factory, _, admin_id = weather_env
+    base_now = datetime(2027, 2, 3, 12, 0, tzinfo=UTC)
+
+    with session_factory() as db:
+        # Algiers (UTC+1): 2027-02-04T23:30Z -> 2027-02-05 00:30+01:00 (single local day Feb 5)
+        ev_dz = _create_event(db, admin_id)
+        ev_dz.starts_at = datetime(2027, 2, 4, 23, 30, tzinfo=UTC)
+        ev_dz.ends_at = datetime(2027, 2, 5, 17, 0, tzinfo=UTC)
+        db.commit()
+
+        dz_payload = {
+            "timezone": "Africa/Algiers",
+            "utc_offset_seconds": 3600,
+            "hourly": {
+                "time": ["2027-02-05T00:00", "2027-02-05T01:00"],
+                "temperature_2m": [12.0, 11.5],
+                "weather_code": [0, 0],
+                "wind_speed_10m": [8.0, 7.0],
+                "precipitation_probability": [0, 0],
+            },
+            "daily": {
+                "time": ["2027-02-04", "2027-02-05", "2027-02-06"],
+                "weather_code": [1, 0, 2],
+                "temperature_2m_max": [18.0, 20.0, 17.0],
+                "temperature_2m_min": [9.0, 10.0, 8.0],
+                "precipitation_probability_max": [10, 0, 20],
+                "wind_speed_10m_max": [12.0, 10.0, 15.0],
+            },
+        }
+        dz_client = FakeOpenMeteoClient(payload=dz_payload)
+        dz_res = WeatherService(client=dz_client, cache_ttl_minutes=60).get_event_weather(
+            db, event_id=ev_dz.id, current_user=None, now=base_now
+        )
+        assert [d.date for d in dz_res.daily] == ["2027-02-05"]
+        assert dz_res.forecast_time is not None
+        assert dz_res.forecast_time.utcoffset() == timedelta(hours=1)
+        assert ev_dz.weather_cache_json is not None
+        assert ev_dz.weather_cache_json["utc_offset_seconds"] == 3600
+
+        # New York (UTC-5): 2027-02-06T01:00Z..03:00Z -> 2027-02-05 20:00..22:00-05:00
+        ev_ny = _create_event(
+            db,
+            admin_id,
+            latitude=Decimal("40.712776"),
+            longitude=Decimal("-74.005974"),
+        )
+        ev_ny.starts_at = datetime(2027, 2, 6, 1, 0, tzinfo=UTC)
+        ev_ny.ends_at = datetime(2027, 2, 6, 3, 0, tzinfo=UTC)
+        db.commit()
+
+        ny_payload = {
+            "timezone": "America/New_York",
+            "utc_offset_seconds": -18000,
+            "hourly": {
+                "time": ["2027-02-05T20:00", "2027-02-05T21:00"],
+                "temperature_2m": [2.0, 1.5],
+                "weather_code": [3, 3],
+                "wind_speed_10m": [18.0, 16.0],
+                "precipitation_probability": [20, 25],
+            },
+            "daily": {
+                "time": ["2027-02-05", "2027-02-06"],
+                "weather_code": [3, 61],
+                "temperature_2m_max": [5.0, 4.0],
+                "temperature_2m_min": [-1.0, 0.0],
+                "precipitation_probability_max": [25, 80],
+                "wind_speed_10m_max": [20.0, 28.0],
+            },
+        }
+        ny_client = FakeOpenMeteoClient(payload=ny_payload)
+        ny_res = WeatherService(client=ny_client, cache_ttl_minutes=60).get_event_weather(
+            db, event_id=ev_ny.id, current_user=None, now=base_now
+        )
+        assert [d.date for d in ny_res.daily] == ["2027-02-05"]
+        assert ny_res.forecast_time is not None
+        assert ny_res.forecast_time.utcoffset() == timedelta(hours=-5)
+
+
+def test_weather_cache_invalidates_on_coordinate_and_date_changes(
+    weather_env: tuple[sessionmaker[Session], TestClient, uuid.UUID],
+) -> None:
+    """Changing primary EventLocation coords or event dates invalidates cache immediately."""
+    session_factory, _, admin_id = weather_env
+    now = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+
+    with session_factory() as db:
+        ev = _create_event(
+            db,
+            admin_id,
+            latitude=None,
+            longitude=None,
+            starts_delta=timedelta(days=2),
+            duration=timedelta(hours=3),
+        )
+        loc = EventLocation(
+            event_id=ev.id,
+            name="Venue A",
+            latitude=Decimal("36.663770"),
+            longitude=Decimal("4.913380"),
+            display_order=0,
+        )
+        db.add(loc)
+        db.commit()
+
+        fake = FakeOpenMeteoClient(payload=_sample_payload(ev.starts_at))
+        svc = WeatherService(client=fake, cache_ttl_minutes=60)
+
+        first = svc.get_event_weather(db, event_id=ev.id, current_user=None, now=now)
+        assert first.cached is False
+        assert fake.calls == 1
+
+        # Second call within TTL hits cache
+        hit = svc.get_event_weather(
+            db, event_id=ev.id, current_user=None, now=now + timedelta(minutes=5)
+        )
+        assert hit.cached is True
+        assert fake.calls == 1
+
+        # Change primary EventLocation coordinates -> immediate invalidation
+        loc.latitude = Decimal("36.753800")
+        loc.longitude = Decimal("3.058800")
+        loc.name = "Venue B"
+        db.commit()
+
+        after_coord = svc.get_event_weather(
+            db, event_id=ev.id, current_user=None, now=now + timedelta(minutes=6)
+        )
+        assert after_coord.cached is False
+        assert after_coord.location_name == "Venue B"
+        assert fake.calls == 2
+
+        # Change coordinates again while upstream fails -> do NOT serve wrong-city stale cache
+        loc.latitude = Decimal("48.856600")
+        loc.longitude = Decimal("2.352200")
+        db.commit()
+        failing = FakeOpenMeteoClient(error=WeatherUpstreamError("Upstream down."))
+        unavail = WeatherService(client=failing, cache_ttl_minutes=60).get_event_weather(
+            db, event_id=ev.id, current_user=None, now=now + timedelta(minutes=7)
+        )
+        assert unavail.status == EventWeatherStatus.UNAVAILABLE
+
+        # Restore Venue B coords and extend event date range by +1 day -> invalidates cache
+        loc.latitude = Decimal("36.753800")
+        loc.longitude = Decimal("3.058800")
+        ev.ends_at = ev.ends_at + timedelta(days=1)
+        db.commit()
+
+        after_date = svc.get_event_weather(
+            db, event_id=ev.id, current_user=None, now=now + timedelta(minutes=8)
+        )
+        assert after_date.cached is False
+        assert len(after_date.daily) == 2
+        assert fake.calls == 3

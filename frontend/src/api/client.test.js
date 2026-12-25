@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiError, apiDelete, buildApiUrl, getApiBaseUrl } from './client.js';
+import { ApiError, apiDelete, apiPut, buildApiUrl, getApiBaseUrl } from './client.js';
 import {
   getMe,
   getMyManagedClubs,
@@ -185,5 +185,44 @@ test('apiDelete sends DELETE with Bearer token and handles 204 No Content', asyn
     assert.equal(captured.opts.headers.Authorization, 'Bearer tok-del');
   } finally {
     restore();
+  }
+});
+
+test('apiPut sends JSON body with Bearer token and handles 200 and 204 responses', async () => {
+  let captured;
+  const restore200 = mockFetch(async (url, opts) => {
+    captured = { url, opts };
+    return jsonResponse(200, { id: 'form-1', title: 'Updated Form' });
+  });
+
+  try {
+    const res = await apiPut(
+      '/events/evt-1/forms/form-1',
+      { title: 'Updated Form', is_active: true },
+      { token: 'tok-put' }
+    );
+    assert.equal(captured.url, 'http://127.0.0.1:8000/api/v1/events/evt-1/forms/form-1');
+    assert.equal(captured.opts.method, 'PUT');
+    assert.equal(captured.opts.headers['Content-Type'], 'application/json');
+    assert.equal(captured.opts.headers.Authorization, 'Bearer tok-put');
+    assert.deepEqual(JSON.parse(captured.opts.body), {
+      title: 'Updated Form',
+      is_active: true,
+    });
+    assert.deepEqual(res, { id: 'form-1', title: 'Updated Form' });
+  } finally {
+    restore200();
+  }
+
+  const restore204 = mockFetch(async () => ({
+    ok: true,
+    status: 204,
+    headers: { get: () => null },
+  }));
+  try {
+    const res = await apiPut('/events/evt-1/forms/form-1', { title: 'No Content' }, { token: 'tok-put' });
+    assert.equal(res, null);
+  } finally {
+    restore204();
   }
 });

@@ -26,8 +26,10 @@ import {
 } from '../api/teams';
 import { useAuth } from '../context/AuthContext';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
+import { canSubmitTeamFormResponse } from '../context/formHelpers';
 import { evaluateTeamSubmissionReadiness, isTeamLeader } from '../context/teamHelpers';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
 import { ScrlText } from './ScrlText';
 
 const INVITATION_BADGE_STYLES = {
@@ -820,6 +822,17 @@ export function TeamsPage({ initialEventId = null, onBackHome, onOpenPasses, onN
                       </button>
                     </div>
                   )}
+
+                  {app?.id &&
+                    app.status !== 'REJECTED' &&
+                    canSubmitTeamFormResponse(team, user) && (
+                      <EventRegistrationFormPanel
+                        eventId={team.event_id}
+                        eventTitle={eventInfo?.title || `Event ${team.event_id}`}
+                        teamApplicationId={app.id}
+                        onUnauthorized={logout}
+                      />
+                    )}
                 </article>
               );
             })}

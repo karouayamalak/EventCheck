@@ -20,6 +20,8 @@ import { MyPassesPage } from './components/MyPassesPage';
 import { ScannerAttendancePage } from './components/ScannerAttendancePage';
 import { TeamsPage } from './components/TeamsPage';
 import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
+import { FormBuilderPage } from './components/FormBuilderPage';
+import { FormResponsesPage } from './components/FormResponsesPage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -390,7 +392,9 @@ export function App() {
         selector === '#scanner' ||
         selector === '#attendance' ||
         selector === '#teams' ||
-        selector === '#applications'
+        selector === '#applications' ||
+        selector === '#forms' ||
+        selector === '#form-responses'
       ) {
         navigateToHash(selector);
         return;
@@ -475,6 +479,42 @@ export function App() {
         onBackHome={backToLanding}
       >
         <ApplicationsReviewPage
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'forms') {
+    return (
+      <ProtectedView
+        returnHash="#forms"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <FormBuilderPage
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
+        />
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'form-responses') {
+    const qs = new URLSearchParams();
+    if (route.eventId) qs.set('event', route.eventId);
+    if (route.formId) qs.set('form', route.formId);
+    const returnHash = qs.toString() ? `#form-responses?${qs.toString()}` : '#form-responses';
+    return (
+      <ProtectedView
+        returnHash={returnHash}
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <FormResponsesPage
+          initialEventId={route.eventId || null}
+          initialFormId={route.formId || null}
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />

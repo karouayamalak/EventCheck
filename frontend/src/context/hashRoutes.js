@@ -1,5 +1,7 @@
+import { parseFormResponsesQuery } from './formHelpers.js';
+
 const CLUB_HASH_RE = /^#club\/([a-z0-9-]+)$/i;
-const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications']);
+const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications', 'forms', 'form-responses']);
 const AUTH_VIEWS = new Set(['login', 'register']);
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -25,6 +27,8 @@ export function sanitizeReturnHash(candidate) {
     lowerBase === '#attendance' ||
     lowerBase === '#teams' ||
     lowerBase === '#applications' ||
+    lowerBase === '#forms' ||
+    lowerBase === '#form-responses' ||
     CLUB_HASH_RE.test(base) ||
     /^#section-[a-z0-9-]+$/i.test(base)
   ) {
@@ -35,6 +39,14 @@ export function sanitizeReturnHash(candidate) {
         return `#teams?event=${eventId.trim()}`;
       }
       return '#teams';
+    }
+    if (lowerBase === '#form-responses' && trimmed.includes('?')) {
+      const { eventId, formId } = parseFormResponsesQuery(trimmed);
+      const safe = new URLSearchParams();
+      if (eventId) safe.set('event', eventId);
+      if (formId) safe.set('form', formId);
+      const qs = safe.toString();
+      return qs ? `#form-responses?${qs}` : '#form-responses';
     }
     return trimmed;
   }
@@ -85,12 +97,24 @@ export function parseHashRoute(hash = '') {
     };
   }
 
+  if (lowerBase === '#form-responses') {
+    const { eventId, formId } = parseFormResponsesQuery(raw);
+    return {
+      view: 'form-responses',
+      clubSlug: null,
+      redirectTo: null,
+      eventId,
+      formId,
+    };
+  }
+
   if (
     lowerBase === '#account' ||
     lowerBase === '#passes' ||
     lowerBase === '#scanner' ||
     lowerBase === '#attendance' ||
-    lowerBase === '#applications'
+    lowerBase === '#applications' ||
+    lowerBase === '#forms'
   ) {
     return {
       view: lowerBase.slice(1),

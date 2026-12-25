@@ -24,6 +24,7 @@ import { LdcClubPage } from './LdcClubPage';
 import { OrigoClubPage } from './OricoClubPage';
 import { NexusClubPage } from './NexusClubPage';
 import { RasaClubPage } from './RasaClubPage';
+import { MinimalClubPage } from './MinimalClubPage';
 
 /**
  * Generates a deterministic crisp SVG QR matrix from a ticketId string.
@@ -298,6 +299,17 @@ export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPa
         />
       );
     }
+  }
+
+  // Newly created clubs without a bespoke template or legacy showcase theme render the minimal white page.
+  if (
+    resolvedClub.isUnknownClub &&
+    normalized !== 'soai' &&
+    normalized !== 'bytecraft' &&
+    !resolvedClub.website_published_at &&
+    resolvedClub.template_key !== 'default'
+  ) {
+    return <MinimalClubPage club={resolvedClub} onBack={onBack} />;
   }
 
   return (

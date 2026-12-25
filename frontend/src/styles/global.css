@@ -3008,4 +3008,152 @@ button:hover>.scrl .scrl-inner,
   .account-shell textarea {
     font-size: 16px !important;
   }
+
+  .ec-att-table {
+    display: none;
+  }
+
+  .ec-att-cards {
+    display: grid;
+    gap: 10px;
+  }
+}
+
+/* =========================================================
+   FLOATING GLASS MOBILE BOTTOM NAVIGATION (<= 767.98px)
+   ========================================================= */
+.ec-bottom-nav {
+  display: none;
+}
+
+.ec-att-cards {
+  display: none;
+}
+
+.ec-att-card {
+  padding: 12px;
+  border-radius: var(--br2);
+  border: 1px solid var(--c9);
+  background-color: #f8f9ff;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+@media (max-width: 767.98px) {
+  .ec-bottom-nav {
+    display: flex;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    z-index: 250;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .ec-bottom-nav__pill {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 440px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+    border-radius: 999px;
+    background-color: rgba(16, 22, 79, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 14px 36px rgba(10, 14, 34, 0.38);
+  }
+
+  .ec-bottom-nav__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 6px 4px;
+    border-radius: 999px;
+    color: rgba(234, 237, 255, 0.78);
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+  }
+
+  .ec-bottom-nav__item.is-active {
+    background-color: var(--c2);
+    color: var(--c0);
+    box-shadow: 0 6px 16px rgba(48, 79, 254, 0.42);
+  }
+
+  .ec-bottom-nav__item:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  .ec-bottom-nav__icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .ec-bottom-nav__badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background-color: #e44a42;
+    color: #ffffff;
+    font-family: var(--font-tech);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #10164f;
+  }
+
+  .ec-bottom-nav__label {
+    font-family: var(--font-tech);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* Ensure floating bottom nav never overlaps page content or buttons */
+  .document,
+  .account-shell {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 640px) {
+  .ec-att-table {
+    display: none;
+  }
+
+  .ec-att-cards {
+    display: grid;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ec-bottom-nav__item,
+  .ec-mobile-drawer__link,
+  .mobile-menu-btn {
+    transition: none;
+  }
 }

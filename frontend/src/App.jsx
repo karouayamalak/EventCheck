@@ -22,6 +22,7 @@ import { TeamsPage } from './components/TeamsPage';
 import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
 import { FormBuilderPage } from './components/FormBuilderPage';
 import { FormResponsesPage } from './components/FormResponsesPage';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -410,6 +411,33 @@ export function App() {
     [navigateToHash]
   );
 
+  const handleBottomNavigate = useCallback(
+    (href) => {
+      if (href === '#top') {
+        backToLanding();
+        return;
+      }
+      if (href.startsWith('#section-')) {
+        if (!isLandingView) {
+          backToLanding();
+          window.setTimeout(() => {
+            const el = document.querySelector(href);
+            el?.scrollIntoView({ behavior: 'smooth' });
+          }, 120);
+        } else {
+          handleNavigate(href);
+        }
+        return;
+      }
+      navigateToHash(href);
+    },
+    [backToLanding, isLandingView, handleNavigate, navigateToHash]
+  );
+
+  const bottomNav = (
+    <MobileBottomNav currentView={route.view} onNavigate={handleBottomNavigate} />
+  );
+
   if (route.view === 'login' || route.view === 'register') {
     return (
       <AuthPage
@@ -434,6 +462,7 @@ export function App() {
           onOpenPasses={() => navigateToHash('#passes')}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -450,6 +479,7 @@ export function App() {
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -467,6 +497,7 @@ export function App() {
           onOpenPasses={() => navigateToHash('#passes')}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -482,6 +513,7 @@ export function App() {
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -497,6 +529,7 @@ export function App() {
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -518,6 +551,7 @@ export function App() {
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
@@ -536,22 +570,26 @@ export function App() {
             setTimeout(() => handleNavigate('#section-schedule'), 120);
           }}
         />
+        {bottomNav}
       </ProtectedView>
     );
   }
 
   if (activeClubSlug) {
     return (
-      <ClubPage
-        clubSlug={activeClubSlug}
-        onBack={backToLanding}
-        onSelectClub={openClubPage}
-        onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
-        onOpenPasses={() => navigateToHash('#passes')}
-        onOpenTeams={(eventId) =>
-          navigateToHash(eventId ? `#teams?event=${encodeURIComponent(eventId)}` : '#teams')
-        }
-      />
+      <>
+        <ClubPage
+          clubSlug={activeClubSlug}
+          onBack={backToLanding}
+          onSelectClub={openClubPage}
+          onOpenLogin={(nextHash) => navigateToHash(buildLoginHash(nextHash))}
+          onOpenPasses={() => navigateToHash('#passes')}
+          onOpenTeams={(eventId) =>
+            navigateToHash(eventId ? `#teams?event=${encodeURIComponent(eventId)}` : '#teams')
+          }
+        />
+        {bottomNav}
+      </>
     );
   }
 
@@ -607,6 +645,8 @@ export function App() {
         onNavigate={handleNavigate}
         onOpenClub={openClubPage}
       />
+
+      {bottomNav}
     </div>
   );
 }

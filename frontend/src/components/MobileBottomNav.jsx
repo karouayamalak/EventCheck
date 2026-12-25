@@ -5,9 +5,9 @@ import {
   ClipboardList,
   Home,
   LogIn,
+  QrCode,
   ScanLine,
   Sparkles,
-  Ticket,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +19,7 @@ const ICONS = {
   events: Calendar,
   clubs: Sparkles,
   signin: LogIn,
-  passes: Ticket,
+  passes: QrCode,
   profile: User,
   scanner: ScanLine,
   attendance: ClipboardList,

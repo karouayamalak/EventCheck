@@ -21,6 +21,10 @@ test('getMobileBottomNavItems returns participant navigation with active ticket 
     items.map((i) => i.href),
     ['#top', '#section-schedule', '#passes', '#account']
   );
+  assert.deepEqual(
+    items.map((i) => i.label),
+    ['Home', 'Events', 'QR Codes', 'Profile']
+  );
   assert.equal(items[2].badge, 2);
 });
 

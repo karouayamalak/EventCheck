@@ -57,7 +57,7 @@ export function getMobileBottomNavItems({
       ? { id: 'attendance', label: 'Logs', href: '#attendance', view: 'attendance', badge: 0 }
       : {
           id: 'passes',
-          label: 'Passes',
+          label: 'QR Codes',
           href: '#passes',
           view: 'passes',
           badge: Number(activeTicketsCount) > 0 ? Number(activeTicketsCount) : 0,
@@ -76,7 +76,7 @@ export function getMobileBottomNavItems({
     { id: 'events', label: 'Events', href: '#section-schedule', view: 'events', badge: 0 },
     {
       id: 'passes',
-      label: 'Passes',
+      label: 'QR Codes',
       href: '#passes',
       view: 'passes',
       badge: Number(activeTicketsCount) > 0 ? Number(activeTicketsCount) : 0,

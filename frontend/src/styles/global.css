@@ -3157,3 +3157,290 @@ button:hover>.scrl .scrl-inner,
     transition: none;
   }
 }
+
+/* =========================================================
+   M12 — PREMIUM DIGITAL TICKET EXPERIENCE
+   Uses existing EventCheck palette tokens (--c0, --c1, --c2, --c4).
+   ========================================================= */
+.ec-ticket-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 18% 14%, rgba(48, 79, 254, 0.34), transparent 44%),
+    radial-gradient(circle at 84% 78%, rgba(48, 79, 254, 0.22), transparent 46%),
+    var(--c1);
+  color: var(--c0);
+}
+
+.ec-ticket-main {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: grid;
+  gap: 18px;
+}
+
+.ec-ticket-topbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ec-ticket-heading {
+  font-family: var(--font-tech);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--c4);
+  margin: 0;
+}
+
+.ec-ticket-count-pill {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background-color: var(--c0);
+  color: var(--c1);
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ec-ticket-stage {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+.ec-ticket-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 86% 12%, rgba(255, 255, 255, 0.16), transparent 42%),
+    linear-gradient(165deg, #3c5afe 0%, var(--c2) 52%, #1d36c7 100%);
+  color: var(--c0);
+  padding: 24px 22px 26px;
+  display: grid;
+  gap: 18px;
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.ec-ticket-card__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ec-ticket-card__chip {
+  font-family: var(--font-tech);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.ec-ticket-card__chip--ghost {
+  background-color: rgba(16, 22, 79, 0.28);
+  color: var(--c0);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.ec-ticket-card__title {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 8.5vw, 48px);
+  font-weight: 800;
+  line-height: 0.94;
+  text-transform: uppercase;
+  color: var(--c0);
+  word-break: break-word;
+  margin: 0;
+}
+
+.ec-ticket-card__schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-tech);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--c4);
+}
+
+.ec-ticket-card__qr-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 8px;
+}
+
+.ec-ticket-card__qr-frame {
+  box-shadow: 0 14px 30px rgba(16, 22, 79, 0.32);
+}
+
+.ec-ticket-card__qr-missing {
+  width: 100%;
+  padding: 24px 16px;
+  border-radius: 16px;
+  background-color: rgba(16, 22, 79, 0.34);
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  text-align: center;
+  font-size: 13px;
+  color: var(--c4);
+}
+
+.ec-ticket-card__divider {
+  border: 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.32);
+  margin: 0;
+}
+
+.ec-ticket-card__holder {
+  display: grid;
+  gap: 3px;
+}
+
+.ec-ticket-card__holder-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--c0);
+}
+
+.ec-ticket-card__holder-email {
+  font-size: 13px;
+  color: rgba(234, 237, 255, 0.88);
+  overflow-wrap: anywhere;
+}
+
+.ec-ticket-card__venue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(234, 237, 255, 0.86);
+  margin-top: 2px;
+}
+
+.ec-ticket-glass-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ec-ticket-glass-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ec-ticket-glass-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 92px;
+  padding: 16px;
+  border-radius: 18px;
+  background-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--c0);
+  text-align: left;
+  font-family: var(--font-tech);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+}
+
+.ec-ticket-glass-btn:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.ec-ticket-glass-btn:focus-visible {
+  outline: 3px solid var(--c0);
+  outline-offset: 2px;
+}
+
+.ec-ticket-glass-btn__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: rgba(16, 22, 79, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ec-ticket-secondary-panel {
+  padding: 16px;
+  border-radius: 18px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid;
+  gap: 12px;
+}
+
+.ec-ticket-list-item {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--c0);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.ec-ticket-list-item.is-selected {
+  border-color: var(--c0);
+  background-color: rgba(48, 79, 254, 0.42);
+}
+
+.ec-ticket-list-item:focus-visible {
+  outline: 3px solid var(--c0);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+  .ec-ticket-shell {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 400px) {
+  .ec-ticket-card {
+    padding: 20px 16px 22px;
+  }
+
+  .ec-ticket-glass-btn {
+    padding: 14px;
+    min-height: 84px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ec-ticket-glass-btn,
+  .ec-ticket-list-item {
+    transition: none;
+  }
+}

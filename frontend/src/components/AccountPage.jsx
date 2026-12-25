@@ -174,13 +174,22 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
                   <Users size={14} /> My Teams
                 </button>
                 {allowClubManagement && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigateHash?.('#clubs-manage')}
-                    className="account-action-btn"
-                  >
-                    <Building2 size={14} /> Manage Clubs
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateHash?.('#clubs-manage')}
+                      className="account-action-btn"
+                    >
+                      <Building2 size={14} /> Manage Clubs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateHash?.('#club-studio')}
+                      className="account-action-btn"
+                    >
+                      <Building2 size={14} /> Club Studio
+                    </button>
+                  </>
                 )}
                 {allowEventManagement && (
                   <button

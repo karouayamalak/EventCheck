@@ -44,6 +44,9 @@ const NotificationsPage = lazy(() =>
 const ClubManagementPage = lazy(() =>
   import('./components/ClubManagementPage').then((m) => ({ default: m.ClubManagementPage }))
 );
+const ClubPlatformPage = lazy(() =>
+  import('./components/ClubPlatformPage').then((m) => ({ default: m.ClubPlatformPage }))
+);
 const EventManagementPage = lazy(() =>
   import('./components/EventManagementPage').then((m) => ({ default: m.EventManagementPage }))
 );
@@ -623,6 +626,25 @@ export function App() {
       >
         <RouteChunkBoundary label="Loading club management..." onBackHome={backToLanding}>
           <ClubManagementPage
+            onBackHome={backToLanding}
+            onOpenClub={openClubPage}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
+        {bottomNav}
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'club-studio') {
+    return (
+      <ProtectedView
+        returnHash="#club-studio"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <RouteChunkBoundary label="Loading club website studio..." onBackHome={backToLanding}>
+          <ClubPlatformPage
             onBackHome={backToLanding}
             onOpenClub={openClubPage}
             onNavigateHash={navigateToHash}

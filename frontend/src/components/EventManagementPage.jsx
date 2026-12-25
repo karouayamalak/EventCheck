@@ -1,15 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   Calendar,
   Edit3,
+  MapPin,
   Plus,
   RefreshCw,
   Rocket,
   ShieldAlert,
   Ticket,
+  Trash2,
 } from 'lucide-react';
 import { listClubs, listMyManagedClubs } from '../api/clubs';
+import { listEventLocations, replaceEventLocations } from '../api/clubPlatform';
+import {
+  reorderItems,
+  validateEventLocationsPayload,
+} from '../context/clubPlatformHelpers';
 import {
   cancelEvent,
   createEvent,
@@ -98,6 +107,12 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
   const [catErrors, setCatErrors] = useState([]);
   const [editingCat, setEditingCat] = useState(null); // { eventId, catId, name, quota, isActive }
   const [editCatErrors, setEditCatErrors] = useState([]);
+
+  // Multiple ordered locations panel (M15-C)
+  const [locationsEventId, setLocationsEventId] = useState(null);
+  const [locationsDraft, setLocationsDraft] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(false);
+  const [locationsErrors, setLocationsErrors] = useState([]);
 
   const guardRef = useRef(createRequestGuard());
 
@@ -342,6 +357,47 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
       await loadData();
     } catch (err) {
       handleApiError(err, 'Unable to update ticket category.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleLocations = async (eventId) => {
+    setLocationsErrors([]);
+    if (locationsEventId === eventId) {
+      setLocationsEventId(null);
+      setLocationsDraft([]);
+      return;
+    }
+    setLocationsEventId(eventId);
+    setLocationsLoading(true);
+    try {
+      const rows = await listEventLocations(eventId, { token });
+      setLocationsDraft(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      handleApiError(err, 'Unable to load event locations.');
+    } finally {
+      setLocationsLoading(false);
+    }
+  };
+
+  const handleSaveLocations = async (eventId) => {
+    if (!token || busyKey) return;
+    setError(null);
+    setNotice(null);
+    const check = validateEventLocationsPayload(locationsDraft);
+    if (!check.valid) {
+      setLocationsErrors(check.errors);
+      return;
+    }
+    setLocationsErrors([]);
+    setBusyKey(`save-locs-${eventId}`);
+    try {
+      const saved = await replaceEventLocations(token, eventId, check.locations);
+      setLocationsDraft(Array.isArray(saved) ? saved : []);
+      setNotice(`Saved ${check.locations.length} event location${check.locations.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      handleApiError(err, 'Unable to save event locations.');
     } finally {
       setBusyKey(null);
     }
@@ -618,6 +674,13 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                       </button>
                       <button
                         type="button"
+                        onClick={() => handleToggleLocations(ev.id)}
+                        className="ec-btn-sm"
+                      >
+                        <MapPin size={13} /> {locationsEventId === ev.id ? 'Hide Locations' : 'Locations'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           setCatErrors([]);
                           setEditCatErrors([]);
@@ -828,6 +891,69 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                         <button type="button" onClick={() => { setEditingEvent(null); setEditDraft(null); }} className="ec-btn-sm">Cancel</button>
                       </div>
                     </form>
+                  )}
+
+                  {locationsEventId === ev.id && (
+                    <section aria-label={`Locations for ${ev.title}`} style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 10, backgroundColor: '#f8f9ff', border: '1px solid var(--c9)' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 13 }}>Event Locations ({locationsDraft.length})</strong>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLocationsDraft((prev) => [
+                                ...prev,
+                                { name: '', address: '', map_url: '', latitude: '', longitude: '', display_order: prev.length },
+                              ])
+                            }
+                            className="ec-btn-sm"
+                          >
+                            <Plus size={13} /> Add Location
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyKey) || locationsLoading}
+                            onClick={() => handleSaveLocations(ev.id)}
+                            className="ec-btn-sm"
+                            style={{ backgroundColor: '#304ffe', borderColor: '#304ffe', color: '#ffffff' }}
+                          >
+                            {busyKey === `save-locs-${ev.id}` ? 'Saving...' : 'Save Locations'}
+                          </button>
+                        </div>
+                      </div>
+                      {locationsLoading ? (
+                        <p style={{ fontSize: 13, opacity: 0.78 }}>Loading locations...</p>
+                      ) : locationsDraft.length === 0 ? (
+                        <p style={{ fontSize: 13, opacity: 0.78 }}>
+                          No extra locations configured. Add physical rooms or online meeting links here.
+                        </p>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {locationsDraft.map((loc, idx) => (
+                            <div key={loc.id || idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#ffffff', border: '1px solid var(--c9)', display: 'grid', gap: 8 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 12, fontWeight: 700 }}>Location #{idx + 1}</span>
+                                <div style={{ display: 'flex', gap: 4 }}>
+                                  <button type="button" aria-label="Move location up" disabled={idx === 0} onClick={() => setLocationsDraft((p) => reorderItems(p, idx, idx - 1))} className="ec-btn-sm"><ArrowUp size={12} /></button>
+                                  <button type="button" aria-label="Move location down" disabled={idx === locationsDraft.length - 1} onClick={() => setLocationsDraft((p) => reorderItems(p, idx, idx + 1))} className="ec-btn-sm"><ArrowDown size={12} /></button>
+                                  <button type="button" aria-label="Remove location" onClick={() => setLocationsDraft((p) => p.filter((_, i) => i !== idx))} className="ec-btn-sm" style={{ borderColor: '#9c231b', color: '#9c231b' }}><Trash2 size={12} /></button>
+                                </div>
+                              </div>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+                                <input type="text" placeholder="Location name *" value={loc.name || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)))} className="ec-input" />
+                                <input type="text" placeholder="Address / room / description" value={loc.address || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, address: e.target.value } : item)))} className="ec-input" />
+                                <input type="url" placeholder="Map or online URL (optional)" value={loc.map_url || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, map_url: e.target.value } : item)))} className="ec-input" />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {locationsErrors.length > 0 && (
+                        <div className="ec-banner ec-banner--error" role="alert">
+                          <ul style={{ paddingLeft: 18, listStyle: 'disc' }}>{locationsErrors.map((m) => <li key={m}>{m}</li>)}</ul>
+                        </div>
+                      )}
+                    </section>
                   )}
 
                   {showCats && (

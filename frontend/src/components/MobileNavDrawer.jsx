@@ -156,7 +156,10 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
         ...(allowScanner ? [{ label: 'Scanner', href: '#scanner', icon: ScanLine }] : []),
         ...(allowAttendance ? [{ label: 'Attendance', href: '#attendance', icon: ClipboardList }] : []),
         ...(allowClubManagement
-          ? [{ label: 'Manage Clubs', href: '#clubs-manage', icon: Building2 }]
+          ? [
+              { label: 'Manage Clubs', href: '#clubs-manage', icon: Building2 },
+              { label: 'Club Studio', href: '#club-studio', icon: Building2 },
+            ]
           : []),
         ...(allowEventManagement
           ? [{ label: 'Manage Events', href: '#events-manage', icon: Calendar }]

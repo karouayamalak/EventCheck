@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Bell,
+  Building2,
   ClipboardCheck,
   ClipboardList,
   Home,
@@ -21,6 +22,7 @@ import { formatNotificationBadgeCount } from '../context/notificationsHelpers';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
+import { canAccessClubManagement } from '../context/clubManagementHelpers';
 import { EventCheckLogo } from './EventCheckBrand';
 
 /**
@@ -62,6 +64,10 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
     isUniversityAdmin,
     isClubManager,
     organizerAssignments,
+  });
+  const allowClubManagement = canAccessClubManagement({
+    isUniversityAdmin,
+    isClubManager,
   });
 
   // Lock background scroll, handle Escape key, and manage focus while open.
@@ -138,6 +144,9 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
         { label: 'Teams', href: '#teams', icon: Users },
         ...(allowScanner ? [{ label: 'Scanner', href: '#scanner', icon: ScanLine }] : []),
         ...(allowAttendance ? [{ label: 'Attendance', href: '#attendance', icon: ClipboardList }] : []),
+        ...(allowClubManagement
+          ? [{ label: 'Manage Clubs', href: '#clubs-manage', icon: Building2 }]
+          : []),
         ...(allowApplications
           ? [{ label: 'Team Applications', href: '#applications', icon: ClipboardCheck }]
           : []),

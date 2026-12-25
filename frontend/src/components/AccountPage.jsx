@@ -21,6 +21,7 @@ import { formatNotificationBadgeCount } from '../context/notificationsHelpers';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
+import { canAccessClubManagement } from '../context/clubManagementHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
@@ -67,6 +68,10 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
     isUniversityAdmin,
     isClubManager,
     organizerAssignments,
+  });
+  const allowClubManagement = canAccessClubManagement({
+    isUniversityAdmin,
+    isClubManager,
   });
 
   return (
@@ -157,6 +162,15 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
                 >
                   <Users size={14} /> My Teams
                 </button>
+                {allowClubManagement && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#clubs-manage')}
+                    className="account-action-btn"
+                  >
+                    <Building2 size={14} /> Manage Clubs
+                  </button>
+                )}
                 {allowApplications && (
                   <button
                     type="button"

@@ -697,3 +697,196 @@ export function validateAndBuildFormPayload({ title = '', isActive = true, field
 export function shouldConfirmVersionedUpdate(editingForm) {
   return Boolean(editingForm?.id);
 }
+
+/**
+ * Build a lookup map from field_id -> field metadata across one or more EventForm objects.
+ */
+export function buildFieldMetaMap(forms = []) {
+  const map = new Map();
+  for (const form of Array.isArray(forms) ? forms : []) {
+    if (!form) continue;
+    for (const field of sortFormFields(form.fields)) {
+      if (!field?.id) continue;
+      map.set(field.id, {
+        ...field,
+        formId: form.id,
+        formTitle: form.title || 'Registration Form',
+        formVersion: form.version_number ?? null,
+      });
+    }
+  }
+  return map;
+}
+
+/**
+ * Format a persisted answer_value_json according to its field_type for display.
+ * Handles dates, multiple-choice lists, checkboxes, numbers, text, and empty optional answers.
+ */
+export function formatFormAnswerDisplay(value, fieldType) {
+  if (value === undefined || value === null) {
+    return '— (Not answered)';
+  }
+
+  if (fieldType === 'CHECKBOX') {
+    return value === true ? 'Yes (Checked)' : 'No (Unchecked)';
+  }
+
+  if (fieldType === 'MULTIPLE_CHOICE') {
+    if (Array.isArray(value)) {
+      return value.length > 0 ? value.join(', ') : '— (No selection)';
+    }
+    return String(value);
+  }
+
+  if (fieldType === 'DATE') {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m, d] = value.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toLocaleDateString(undefined, {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        });
+      }
+    }
+    return String(value);
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : '— (Not answered)';
+  }
+
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.join(', ') : '— (Not answered)';
+  }
+
+  return String(value);
+}
+
+/**
+ * Map a backend FormResponseDetail into display-ready rows without exposing raw internal IDs unnecessarily.
+ */
+export function normalizeFormResponseForDisplay(response, fieldMetaMap = new Map()) {
+  const answers = Array.isArray(response?.answers) ? response.answers : [];
+  const mappedAnswers = answers.map((ans, idx) => {
+    const meta = fieldMetaMap instanceof Map ? fieldMetaMap.get(ans.field_id) : null;
+    const fieldType = meta?.field_type || null;
+    const label = meta?.label || `Archived Field #${idx + 1}`;
+    return {
+      key: ans.id || ans.field_id || `ans-${idx}`,
+      fieldId: ans.field_id,
+      label,
+      fieldType,
+      displayOrder: Number.isFinite(Number(meta?.display_order)) ? Number(meta.display_order) : 9999 + idx,
+      displayValue: formatFormAnswerDisplay(ans.answer_value_json, fieldType),
+    };
+  });
+
+  mappedAnswers.sort((a, b) => a.displayOrder - b.displayOrder);
+
+  const registrationType = response?.team_application_id
+    ? 'Team Application'
+    : response?.ticket_id
+      ? 'Individual Ticket'
+      : 'Registration';
+
+  return {
+    id: response?.id,
+    formId: response?.form_id,
+    submittedAt: response?.submitted_at || null,
+    registrationType,
+    answers: mappedAnswers,
+  };
+}
+
+/**
+ * Compute pagination metadata from backend FormResponseListResponse.
+ */
+export function computeResponsePagination({ total = 0, limit = 50, offset = 0 } = {}) {
+  const safeLimit = Math.max(1, Number(limit) || 50);
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const pageCount = Math.max(1, Math.ceil(safeTotal / safeLimit));
+  const currentPage = Math.min(pageCount, Math.floor(safeOffset / safeLimit) + 1);
+  const start = safeTotal === 0 ? 0 : Math.min(safeTotal, safeOffset + 1);
+  const end = safeTotal === 0 ? 0 : Math.min(safeTotal, safeOffset + safeLimit);
+  return {
+    currentPage,
+    pageCount,
+    hasPrev: safeOffset > 0,
+    hasNext: safeOffset + safeLimit < safeTotal,
+    prevOffset: Math.max(0, safeOffset - safeLimit),
+    nextOffset: safeOffset + safeLimit,
+    start,
+    end,
+    total: safeTotal,
+  };
+}
+
+/**
+ * Extract only safe UUID query params (`event`, `form`) from `#form-responses?event=...&form=...`.
+ */
+export function parseFormResponsesQuery(hash = '') {
+  const raw = typeof hash === 'string' ? hash : '';
+  const idx = raw.indexOf('?');
+  if (idx === -1) return { eventId: null, formId: null };
+  const params = new URLSearchParams(raw.slice(idx + 1));
+  const uuidRe = /^[0-9a-f-]{36}$/i;
+  const rawEvent = params.get('event');
+  const rawForm = params.get('form');
+  return {
+    eventId: rawEvent && uuidRe.test(rawEvent.trim()) ? rawEvent.trim() : null,
+    formId: rawForm && uuidRe.test(rawForm.trim()) ? rawForm.trim() : null,
+  };
+}
+
+/**
+ * Determine which authorized event should be selected in FormResponsesPage.
+ * Applies `initialEventId` only once when authorized events load; subsequent manual
+ * selections by the user are preserved as long as they remain authorized.
+ */
+export function resolveSelectedResponseEvent({
+  authorizedEvents = [],
+  initialEventId = null,
+  currentEventId = '',
+  hasAppliedInitial = false,
+} = {}) {
+  if (!Array.isArray(authorizedEvents) || authorizedEvents.length === 0) {
+    return { nextEventId: '', appliedInitial: hasAppliedInitial };
+  }
+
+  const isAuthorized = (id) => Boolean(id) && authorizedEvents.some((ev) => ev && ev.id === id);
+
+  if (!hasAppliedInitial && isAuthorized(initialEventId)) {
+    return { nextEventId: initialEventId, appliedInitial: true };
+  }
+
+  if (isAuthorized(currentEventId)) {
+    return { nextEventId: currentEventId, appliedInitial: true };
+  }
+
+  return { nextEventId: authorizedEvents[0].id, appliedInitial: true };
+}
+
+/**
+ * Lightweight request-generation guard preventing stale overlapping responses
+ * or post-unmount callbacks from overwriting current UI state.
+ */
+export function createRequestGuard() {
+  let latestId = 0;
+  return {
+    next() {
+      latestId += 1;
+      return latestId;
+    },
+    isLatest(requestId) {
+      return requestId === latestId;
+    },
+    invalidate() {
+      latestId += 1;
+    },
+  };
+}

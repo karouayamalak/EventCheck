@@ -425,21 +425,36 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
             </label>
 
             {selectedEventId && (
-              <button
-                type="button"
-                onClick={openCreateEditor}
-                disabled={Boolean(busyKey)}
-                className="button button__main"
-                style={{ height: 44, padding: '0 20px' }}
-              >
-                <span
-                  className="button-text"
-                  style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigateHash?.(
+                      `#form-responses?event=${encodeURIComponent(selectedEventId)}`
+                    )
+                  }
+                  className="account-action-btn"
+                  style={{ height: 44, padding: '0 16px' }}
                 >
-                  <Plus size={15} />
-                  <span>New Form Version</span>
-                </span>
-              </button>
+                  <ClipboardList size={15} />
+                  <span>View Responses</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreateEditor}
+                  disabled={Boolean(busyKey)}
+                  className="button button__main"
+                  style={{ height: 44, padding: '0 20px' }}
+                >
+                  <span
+                    className="button-text"
+                    style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <Plus size={15} />
+                    <span>New Form Version</span>
+                  </span>
+                </button>
+              </div>
             )}
           </div>
         </section>
@@ -975,6 +990,19 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <button
+                        type="button"
+                        disabled={Boolean(busyKey)}
+                        onClick={() =>
+                          onNavigateHash?.(
+                            `#form-responses?event=${encodeURIComponent(selectedEventId)}&form=${encodeURIComponent(form.id)}`
+                          )
+                        }
+                        className="account-action-btn"
+                      >
+                        <ClipboardList size={14} /> Responses
+                      </button>
+
                       <button
                         type="button"
                         disabled={Boolean(busyKey)}

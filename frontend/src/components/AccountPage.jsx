@@ -18,7 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
-import { canManageForms } from '../context/formHelpers';
+import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
 import { ScrlText } from './ScrlText';
 
@@ -58,6 +58,11 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
   const allowForms = canManageForms({
     isUniversityAdmin,
     isClubManager,
+  });
+  const allowFormResponses = canViewFormResponses({
+    isUniversityAdmin,
+    isClubManager,
+    organizerAssignments,
   });
 
   return (
@@ -158,6 +163,15 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
                     className="account-action-btn"
                   >
                     <ClipboardList size={14} /> Manage Forms
+                  </button>
+                )}
+                {allowFormResponses && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#form-responses')}
+                    className="account-action-btn"
+                  >
+                    <ClipboardList size={14} /> Form Responses
                   </button>
                 )}
                 {allowScanner && (

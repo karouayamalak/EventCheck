@@ -2,17 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  buildFieldMetaMap,
   buildFormAnswersPayload,
   canManageForms,
   canSubmitTeamFormResponse,
   canViewFormResponses,
+  computeResponsePagination,
   createEmptyFormFieldDraft,
+  createRequestGuard,
   formatDateAnswer,
+  formatFormAnswerDisplay,
   formFieldToDraft,
   getAuthorizedFormEvents,
   getInitialFormValues,
   mapFormSubmitError,
   moveFormFieldDraft,
+  normalizeFormResponseForDisplay,
+  parseFormResponsesQuery,
+  resolveSelectedResponseEvent,
   shouldConfirmVersionedUpdate,
   sortFormFields,
   submitLinkedFormResponse,
@@ -501,4 +508,157 @@ test('validateAndBuildFormPayload rejects invalid titles, options, and validatio
   });
   assert.equal(invalidFields.valid, false);
   assert.equal(invalidFields.errors.length, 5);
+});
+
+test('formatFormAnswerDisplay formats all field types and empty optional answers clearly', () => {
+  assert.equal(formatFormAnswerDisplay(null, 'TEXT'), '— (Not answered)');
+  assert.equal(formatFormAnswerDisplay('   ', 'TEXT'), '— (Not answered)');
+  assert.equal(formatFormAnswerDisplay('Hello world', 'TEXT'), 'Hello world');
+  assert.equal(formatFormAnswerDisplay('user@estin.dz', 'EMAIL'), 'user@estin.dz');
+  assert.equal(formatFormAnswerDisplay(42, 'NUMBER'), '42');
+  assert.equal(formatFormAnswerDisplay('AI', 'DROPDOWN'), 'AI');
+  assert.equal(formatFormAnswerDisplay(['ML', 'Cloud'], 'MULTIPLE_CHOICE'), 'ML, Cloud');
+  assert.equal(formatFormAnswerDisplay([], 'MULTIPLE_CHOICE'), '— (No selection)');
+  assert.equal(formatFormAnswerDisplay(true, 'CHECKBOX'), 'Yes (Checked)');
+  assert.equal(formatFormAnswerDisplay(false, 'CHECKBOX'), 'No (Unchecked)');
+  assert.match(formatFormAnswerDisplay('2026-10-14', 'DATE'), /2026/);
+});
+
+test('buildFieldMetaMap and normalizeFormResponseForDisplay order answers and avoid raw IDs', () => {
+  const forms = [
+    {
+      id: 'form-1',
+      title: 'Intake',
+      version_number: 1,
+      fields: [
+        { id: 'f-b', label: 'Skills', field_type: 'MULTIPLE_CHOICE', display_order: 2 },
+        { id: 'f-a', label: 'Consent', field_type: 'CHECKBOX', display_order: 1 },
+      ],
+    },
+  ];
+  const metaMap = buildFieldMetaMap(forms);
+  const ticketResp = normalizeFormResponseForDisplay(
+    {
+      id: 'resp-1',
+      form_id: 'form-1',
+      ticket_id: 'tkt-1',
+      team_application_id: null,
+      submitted_at: '2026-10-14T10:00:00Z',
+      answers: [
+        { id: 'a-1', field_id: 'f-b', answer_value_json: ['AI', 'Web'] },
+        { id: 'a-2', field_id: 'f-a', answer_value_json: true },
+        { id: 'a-3', field_id: 'f-archived', answer_value_json: 'Legacy note' },
+      ],
+    },
+    metaMap
+  );
+
+  assert.equal(ticketResp.registrationType, 'Individual Ticket');
+  assert.deepEqual(
+    ticketResp.answers.map((a) => [a.label, a.fieldType, a.displayValue]),
+    [
+      ['Consent', 'CHECKBOX', 'Yes (Checked)'],
+      ['Skills', 'MULTIPLE_CHOICE', 'AI, Web'],
+      ['Archived Field #3', null, 'Legacy note'],
+    ]
+  );
+
+  const teamResp = normalizeFormResponseForDisplay(
+    { id: 'resp-2', form_id: 'form-1', team_application_id: 'app-1', answers: [] },
+    metaMap
+  );
+  assert.equal(teamResp.registrationType, 'Team Application');
+  assert.deepEqual(teamResp.answers, []);
+});
+
+test('computeResponsePagination and parseFormResponsesQuery handle boundaries and safe UUIDs', () => {
+  assert.deepEqual(computeResponsePagination({ total: 0, limit: 20, offset: 0 }), {
+    currentPage: 1,
+    pageCount: 1,
+    hasPrev: false,
+    hasNext: false,
+    prevOffset: 0,
+    nextOffset: 20,
+    start: 0,
+    end: 0,
+    total: 0,
+  });
+
+  assert.deepEqual(computeResponsePagination({ total: 45, limit: 20, offset: 20 }), {
+    currentPage: 2,
+    pageCount: 3,
+    hasPrev: true,
+    hasNext: true,
+    prevOffset: 0,
+    nextOffset: 40,
+    start: 21,
+    end: 40,
+    total: 45,
+  });
+
+  const evt = '11111111-1111-1111-1111-111111111111';
+  const frm = '22222222-2222-2222-2222-222222222222';
+  assert.deepEqual(parseFormResponsesQuery(`#form-responses?event=${evt}&form=${frm}`), {
+    eventId: evt,
+    formId: frm,
+  });
+  assert.deepEqual(parseFormResponsesQuery('#form-responses?event=bad-id&token=secret'), {
+    eventId: null,
+    formId: null,
+  });
+});
+
+test('resolveSelectedResponseEvent applies initial URL event once and preserves manual switching', () => {
+  const events = [{ id: 'evt-a' }, { id: 'evt-b' }];
+
+  // Initial load picks URL event
+  const first = resolveSelectedResponseEvent({
+    authorizedEvents: events,
+    initialEventId: 'evt-b',
+    currentEventId: '',
+    hasAppliedInitial: false,
+  });
+  assert.deepEqual(first, { nextEventId: 'evt-b', appliedInitial: true });
+
+  // After user manually selects evt-a, effect does NOT snap back to evt-b
+  const afterManualSwitch = resolveSelectedResponseEvent({
+    authorizedEvents: events,
+    initialEventId: 'evt-b',
+    currentEventId: 'evt-a',
+    hasAppliedInitial: true,
+  });
+  assert.deepEqual(afterManualSwitch, { nextEventId: 'evt-a', appliedInitial: true });
+
+  // Unauthorized initial event falls back to first authorized event
+  const unauthorizedInitial = resolveSelectedResponseEvent({
+    authorizedEvents: events,
+    initialEventId: 'evt-other',
+    currentEventId: '',
+    hasAppliedInitial: false,
+  });
+  assert.deepEqual(unauthorizedInitial, { nextEventId: 'evt-a', appliedInitial: true });
+
+  // Empty authorized list clears selection
+  const empty = resolveSelectedResponseEvent({
+    authorizedEvents: [],
+    initialEventId: 'evt-b',
+    currentEventId: 'evt-b',
+    hasAppliedInitial: true,
+  });
+  assert.deepEqual(empty, { nextEventId: '', appliedInitial: true });
+});
+
+test('createRequestGuard ignores stale overlapping requests and invalidates on unmount', () => {
+  const guard = createRequestGuard();
+  const req1 = guard.next();
+  assert.equal(guard.isLatest(req1), true);
+
+  // Second request supersedes first
+  const req2 = guard.next();
+  assert.equal(guard.isLatest(req1), false);
+  assert.equal(guard.isLatest(req2), true);
+
+  // Unmount invalidation rejects any in-flight request
+  guard.invalidate();
+  assert.equal(guard.isLatest(req2), false);
 });

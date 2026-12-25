@@ -23,6 +23,7 @@ import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
 import { FormBuilderPage } from './components/FormBuilderPage';
 import { FormResponsesPage } from './components/FormResponsesPage';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { NotificationsPage } from './components/NotificationsPage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -395,7 +396,8 @@ export function App() {
         selector === '#teams' ||
         selector === '#applications' ||
         selector === '#forms' ||
-        selector === '#form-responses'
+        selector === '#form-responses' ||
+        selector === '#notifications'
       ) {
         navigateToHash(selector);
         return;
@@ -548,6 +550,22 @@ export function App() {
         <FormResponsesPage
           initialEventId={route.eventId || null}
           initialFormId={route.formId || null}
+          onBackHome={backToLanding}
+          onNavigateHash={navigateToHash}
+        />
+        {bottomNav}
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'notifications') {
+    return (
+      <ProtectedView
+        returnHash="#notifications"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <NotificationsPage
           onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />

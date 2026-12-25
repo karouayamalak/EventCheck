@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowUpRight,
+  Bell,
   Building2,
   CalendarCheck2,
   ClipboardCheck,
@@ -14,7 +15,9 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { useTickets } from '../context/TicketsContext';
+import { formatNotificationBadgeCount } from '../context/notificationsHelpers';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
@@ -23,6 +26,8 @@ import { WorkspaceHeader } from './WorkspaceHeader';
 
 export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHash }) {
   const { tickets } = useTickets();
+  const { unreadCount } = useNotifications();
+  const unreadBadge = formatNotificationBadgeCount(unreadCount);
   const {
     user,
     managedClubs,
@@ -129,6 +134,21 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <button type="button" onClick={onOpenPasses} className="account-action-btn">
                   <Ticket size={14} /> My Passes ({tickets.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateHash?.('#notifications')}
+                  className="account-action-btn"
+                >
+                  <Bell size={14} /> Notifications
+                  {unreadBadge && (
+                    <span
+                      className="account-badge account-badge--primary"
+                      style={{ padding: '2px 7px', fontSize: 10 }}
+                    >
+                      {unreadBadge}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

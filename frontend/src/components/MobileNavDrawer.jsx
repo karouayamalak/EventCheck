@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  Bell,
   ClipboardCheck,
   ClipboardList,
   Home,
@@ -15,6 +16,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
+import { formatNotificationBadgeCount } from '../context/notificationsHelpers';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
@@ -34,6 +37,8 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
     organizerAssignments,
     logout,
   } = useAuth();
+  const { unreadCount } = useNotifications();
+  const unreadBadge = formatNotificationBadgeCount(unreadCount);
 
   const allowScanner = canAccessScanner({
     isUniversityAdmin,
@@ -129,6 +134,7 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
   const workspaceLinks = isAuthenticated
     ? [
         { label: 'My Passes', href: '#passes', icon: Ticket },
+        { label: 'Notifications', href: '#notifications', icon: Bell, badge: unreadBadge },
         { label: 'Teams', href: '#teams', icon: Users },
         ...(allowScanner ? [{ label: 'Scanner', href: '#scanner', icon: ScanLine }] : []),
         ...(allowAttendance ? [{ label: 'Attendance', href: '#attendance', icon: ClipboardList }] : []),
@@ -212,6 +218,14 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
                   >
                     <Icon size={18} strokeWidth={2.2} />
                     <span>{item.label}</span>
+                    {item.badge && (
+                      <span
+                        className="account-badge account-badge--primary"
+                        style={{ marginLeft: 'auto', padding: '2px 8px', fontSize: 10 }}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
                   </a>
                 );
               })}

@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Lock, Ticket, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
+import {
+  evaluateReservationEligibility,
+  getFirstAvailableCategoryId,
+  isCategorySoldOut,
+} from '../context/reservationEligibility';
 import { TicketQrCode } from './TicketQrCode';
 import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
 
@@ -15,9 +20,16 @@ export function TicketReservationPanel({
   const { isAuthenticated, logout } = useAuth();
   const { reserve, getActiveTicketForEvent } = useTickets();
 
-  const activeCategories = (event?.categories || []).filter((c) => c.is_active);
+  const activeCategories = useMemo(
+    () => (event?.categories || []).filter((c) => c.is_active),
+    [event?.categories]
+  );
+  const categoryKey = useMemo(
+    () => activeCategories.map((c) => `${c.id}:${c.reserved_count ?? 0}:${c.quota ?? 'open'}`).join('|'),
+    [activeCategories]
+  );
   const [selectedCategoryId, setSelectedCategoryId] = useState(
-    () => activeCategories[0]?.id || ''
+    () => getFirstAvailableCategoryId(activeCategories)
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -26,8 +38,19 @@ export function TicketReservationPanel({
   useEffect(() => {
     setError(null);
     setJustReserved(null);
-    setSelectedCategoryId(activeCategories[0]?.id || '');
+    setSelectedCategoryId(getFirstAvailableCategoryId(activeCategories));
   }, [event?.id]);
+
+  // Keep selected category in sync when categories load or update asynchronously.
+  useEffect(() => {
+    const selected = activeCategories.find((c) => c.id === selectedCategoryId);
+    if (!selected || isCategorySoldOut(selected)) {
+      const nextId = getFirstAvailableCategoryId(activeCategories);
+      if (nextId !== selectedCategoryId) {
+        setSelectedCategoryId(nextId);
+      }
+    }
+  }, [categoryKey, activeCategories, selectedCategoryId]);
 
   if (!event || !event.isLiveApi) {
     return null;
@@ -207,9 +230,13 @@ export function TicketReservationPanel({
     );
   }
 
+  const eligibility = evaluateReservationEligibility(event);
+  const selectedCategory = activeCategories.find((c) => c.id === selectedCategoryId) || null;
+  const selectedSoldOut = isCategorySoldOut(selectedCategory);
+
   const handleReserve = async (e) => {
     e.preventDefault();
-    if (!selectedCategoryId || submitting) return;
+    if (!eligibility.eligible || !selectedCategoryId || selectedSoldOut || submitting) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -239,9 +266,20 @@ export function TicketReservationPanel({
         Reserve Free Individual Pass
       </div>
 
-      {activeCategories.length === 0 ? (
-        <div style={{ fontSize: 13, color: '#9c231b', fontWeight: 600 }}>
-          No active ticket categories are configured for this event.
+      {!eligibility.eligible ? (
+        <div
+          role="status"
+          style={{
+            padding: '10px 12px',
+            borderRadius: 8,
+            backgroundColor: '#fff7d6',
+            color: '#735100',
+            fontSize: 13,
+            fontWeight: 600,
+            lineHeight: 1.45,
+          }}
+        >
+          {eligibility.reason}
         </div>
       ) : (
         <>
@@ -262,12 +300,19 @@ export function TicketReservationPanel({
                 fontWeight: 600,
               }}
             >
-              {activeCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                  {cat.quota != null ? ` (Quota: ${cat.reserved_count}/${cat.quota})` : ' (Open)'}
-                </option>
-              ))}
+              {activeCategories.map((cat) => {
+                const soldOut = isCategorySoldOut(cat);
+                return (
+                  <option key={cat.id} value={cat.id} disabled={soldOut}>
+                    {cat.name}
+                    {cat.quota != null
+                      ? soldOut
+                        ? ` (Sold Out · ${cat.reserved_count}/${cat.quota})`
+                        : ` (Quota: ${cat.reserved_count}/${cat.quota})`
+                      : ' (Open)'}
+                  </option>
+                );
+              })}
             </select>
           </label>
 
@@ -289,7 +334,7 @@ export function TicketReservationPanel({
 
           <button
             type="submit"
-            disabled={submitting || !selectedCategoryId}
+            disabled={submitting || !selectedCategoryId || selectedSoldOut}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -303,7 +348,7 @@ export function TicketReservationPanel({
               fontSize: 12,
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
-              opacity: submitting ? 0.7 : 1,
+              opacity: submitting || selectedSoldOut ? 0.7 : 1,
             }}
           >
             <Ticket size={15} />

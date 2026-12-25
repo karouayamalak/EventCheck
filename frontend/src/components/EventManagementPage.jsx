@@ -37,19 +37,17 @@ import {
 } from '../context/eventManagementHelpers';
 import { createRequestGuard } from '../context/formHelpers';
 import {
+  createApiErrorHandler,
+  loadAuthorizedEventsForScope,
+} from '../context/managementShared';
+import {
   getEventConfirmDialogLabel,
   getEventLifecycleBusyLabel,
   getEventWorkspaceShortcuts,
 } from '../context/managementUxHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
+import { StatusBadge } from './StatusBadge';
 import { WorkspaceHeader } from './WorkspaceHeader';
-
-const STATUS_BADGE_STYLES = {
-  DRAFT: { bg: '#fff7d6', color: '#735100' },
-  PUBLISHED: { bg: '#e6f6ec', color: '#135c31' },
-  CANCELLED: { bg: '#fdecea', color: '#9c231b' },
-  COMPLETED: { bg: '#f1f3f5', color: '#495057' },
-};
 
 const EMPTY_CREATE_DRAFT = {
   clubId: '',
@@ -116,14 +114,8 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
     return map;
   }, [clubs]);
 
-  const handleApiError = useCallback(
-    (err, fallback) => {
-      if (err?.isUnauthorized || err?.status === 401) {
-        logout();
-        return;
-      }
-      setError(err?.message || fallback);
-    },
+  const handleApiError = useMemo(
+    () => createApiErrorHandler({ logout, setError }),
     [logout]
   );
 
@@ -142,37 +134,26 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
     setError(null);
 
     try {
-      const clubList = isUniversityAdmin
-        ? await listClubs(token)
-        : await listMyManagedClubs(token);
-      if (!guard.isLatest(reqId)) return;
-      const safeClubs = Array.isArray(clubList) ? clubList : [];
-      setClubs(safeClubs);
-
-      const effectiveClubId = clubFilter || (!isUniversityAdmin && safeClubs.length === 1 ? safeClubs[0].id : undefined);
-      let loadedEvents = [];
       if (isUniversityAdmin) {
-        loadedEvents = await listEvents(token, {
-          clubId: effectiveClubId || undefined,
-          status: statusFilter || undefined,
-        });
-      } else {
-        const targetClubs = effectiveClubId
-          ? safeClubs.filter((c) => c.id === effectiveClubId)
-          : safeClubs;
-        const results = await Promise.all(
-          targetClubs.map((c) =>
-            listEvents(token, {
-              clubId: c.id,
-              status: statusFilter || undefined,
-            })
-          )
-        );
-        loadedEvents = results.flat();
+        const clubList = await listClubs(token);
+        if (!guard.isLatest(reqId)) return;
+        setClubs(Array.isArray(clubList) ? clubList : []);
       }
 
+      const { clubs: scopedClubs, events: loadedEvents } = await loadAuthorizedEventsForScope({
+        token,
+        isUniversityAdmin,
+        clubFilter,
+        statusFilter,
+        listEventsFn: listEvents,
+        listMyManagedClubsFn: listMyManagedClubs,
+      });
+
       if (!guard.isLatest(reqId)) return;
-      setEvents(Array.isArray(loadedEvents) ? loadedEvents : []);
+      if (scopedClubs) {
+        setClubs(scopedClubs);
+      }
+      setEvents(loadedEvents);
     } catch (err) {
       if (!guard.isLatest(reqId)) return;
       handleApiError(err, 'Unable to load events for management.');
@@ -604,7 +585,6 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
             </div>
           ) : (
             events.map((ev) => {
-              const badge = STATUS_BADGE_STYLES[ev.status] || STATUS_BADGE_STYLES.DRAFT;
               const club = clubById.get(ev.club_id);
               const cats = Array.isArray(ev.categories) ? ev.categories : [];
               const showCats = categoriesEventId === ev.id;
@@ -620,7 +600,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                     <div style={{ display: 'grid', gap: 6, flex: '1 1 240px' }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                         <h2 className="title" style={{ fontSize: 26 }}>{ev.title}</h2>
-                        <span className="account-badge" style={{ backgroundColor: badge.bg, color: badge.color }}>{ev.status}</span>
+                        <StatusBadge status={ev.status} />
                         <span className="account-badge">{ev.registration_type}</span>
                         <span className="account-badge">{ev.registration_status}</span>
                       </div>

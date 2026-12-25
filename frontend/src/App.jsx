@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -16,18 +16,40 @@ import { ClubPage } from './components/ClubPage';
 import { AuthPage } from './components/AuthPage';
 import { ProtectedView } from './components/ProtectedView';
 import { AccountPage } from './components/AccountPage';
-import { MyPassesPage } from './components/MyPassesPage';
-import { ScannerAttendancePage } from './components/ScannerAttendancePage';
-import { TeamsPage } from './components/TeamsPage';
-import { ApplicationsReviewPage } from './components/ApplicationsReviewPage';
-import { FormBuilderPage } from './components/FormBuilderPage';
-import { FormResponsesPage } from './components/FormResponsesPage';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { NotificationsPage } from './components/NotificationsPage';
-import { ClubManagementPage } from './components/ClubManagementPage';
-import { EventManagementPage } from './components/EventManagementPage';
-import { OrganizerManagementPage } from './components/OrganizerManagementPage';
+import { RouteChunkBoundary } from './components/RouteChunkBoundary';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
+
+const MyPassesPage = lazy(() =>
+  import('./components/MyPassesPage').then((m) => ({ default: m.MyPassesPage }))
+);
+const ScannerAttendancePage = lazy(() =>
+  import('./components/ScannerAttendancePage').then((m) => ({ default: m.ScannerAttendancePage }))
+);
+const TeamsPage = lazy(() =>
+  import('./components/TeamsPage').then((m) => ({ default: m.TeamsPage }))
+);
+const ApplicationsReviewPage = lazy(() =>
+  import('./components/ApplicationsReviewPage').then((m) => ({ default: m.ApplicationsReviewPage }))
+);
+const FormBuilderPage = lazy(() =>
+  import('./components/FormBuilderPage').then((m) => ({ default: m.FormBuilderPage }))
+);
+const FormResponsesPage = lazy(() =>
+  import('./components/FormResponsesPage').then((m) => ({ default: m.FormResponsesPage }))
+);
+const NotificationsPage = lazy(() =>
+  import('./components/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
+const ClubManagementPage = lazy(() =>
+  import('./components/ClubManagementPage').then((m) => ({ default: m.ClubManagementPage }))
+);
+const EventManagementPage = lazy(() =>
+  import('./components/EventManagementPage').then((m) => ({ default: m.EventManagementPage }))
+);
+const OrganizerManagementPage = lazy(() =>
+  import('./components/OrganizerManagementPage').then((m) => ({ default: m.OrganizerManagementPage }))
+);
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -482,11 +504,13 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <ScannerAttendancePage
-          mode={route.view}
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading scanner & attendance..." onBackHome={backToLanding}>
+          <ScannerAttendancePage
+            mode={route.view}
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -499,12 +523,14 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <TeamsPage
-          initialEventId={route.eventId || null}
-          onBackHome={backToLanding}
-          onOpenPasses={() => navigateToHash('#passes')}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading teams..." onBackHome={backToLanding}>
+          <TeamsPage
+            initialEventId={route.eventId || null}
+            onBackHome={backToLanding}
+            onOpenPasses={() => navigateToHash('#passes')}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -517,10 +543,12 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <ApplicationsReviewPage
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading team applications..." onBackHome={backToLanding}>
+          <ApplicationsReviewPage
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -533,10 +561,12 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <FormBuilderPage
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading form builder..." onBackHome={backToLanding}>
+          <FormBuilderPage
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -553,12 +583,14 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <FormResponsesPage
-          initialEventId={route.eventId || null}
-          initialFormId={route.formId || null}
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading form responses..." onBackHome={backToLanding}>
+          <FormResponsesPage
+            initialEventId={route.eventId || null}
+            initialFormId={route.formId || null}
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -571,10 +603,12 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <NotificationsPage
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading notifications..." onBackHome={backToLanding}>
+          <NotificationsPage
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -587,11 +621,13 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <ClubManagementPage
-          onBackHome={backToLanding}
-          onOpenClub={openClubPage}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading club management..." onBackHome={backToLanding}>
+          <ClubManagementPage
+            onBackHome={backToLanding}
+            onOpenClub={openClubPage}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -604,10 +640,12 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <EventManagementPage
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading event management..." onBackHome={backToLanding}>
+          <EventManagementPage
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -620,10 +658,12 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <OrganizerManagementPage
-          onBackHome={backToLanding}
-          onNavigateHash={navigateToHash}
-        />
+        <RouteChunkBoundary label="Loading organizer management..." onBackHome={backToLanding}>
+          <OrganizerManagementPage
+            onBackHome={backToLanding}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );
@@ -636,13 +676,15 @@ export function App() {
         onRequireAuth={navigateToHash}
         onBackHome={backToLanding}
       >
-        <MyPassesPage
-          onBackHome={backToLanding}
-          onOpenSchedule={() => {
-            backToLanding();
-            setTimeout(() => handleNavigate('#section-schedule'), 120);
-          }}
-        />
+        <RouteChunkBoundary label="Loading your passes..." onBackHome={backToLanding}>
+          <MyPassesPage
+            onBackHome={backToLanding}
+            onOpenSchedule={() => {
+              backToLanding();
+              setTimeout(() => handleNavigate('#section-schedule'), 120);
+            }}
+          />
+        </RouteChunkBoundary>
         {bottomNav}
       </ProtectedView>
     );

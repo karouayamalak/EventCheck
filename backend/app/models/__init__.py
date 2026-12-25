@@ -1,4 +1,10 @@
 from app.db.base import Base
+from app.models.club_platform import (
+    ClubLeadershipMember,
+    ClubWebsiteConfig,
+    EventLocation,
+    EventMedia,
+)
 from app.models.events import Event, EventOrganizer, EventPerson, OrganizerPermission, Permission
 from app.models.forms import EventForm, FormAnswer, FormField, FormResponse
 from app.models.identity import Club, ClubMembership, PlatformRole, User
@@ -10,9 +16,13 @@ __all__ = [
     "AttendanceLog",
     "Base",
     "Club",
+    "ClubLeadershipMember",
     "ClubMembership",
+    "ClubWebsiteConfig",
     "Event",
     "EventForm",
+    "EventLocation",
+    "EventMedia",
     "EventOrganizer",
     "EventPerson",
     "FormAnswer",

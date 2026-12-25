@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Calendar,
   ClipboardList,
+  Compass,
   MapPin,
   RefreshCw,
+  ScanLine,
   Ticket,
   XCircle,
 } from 'lucide-react';
@@ -11,26 +12,45 @@ import { canCancelTicket } from '../api/tickets';
 import { formatEventDate, formatEventTimeRange } from '../api/public';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
-import { EventCheckSymbol } from './EventCheckBrand';
+import {
+  buildDirectionsUrl,
+  getPrimaryTicketIndex,
+  getTicketParticipantIdentity,
+  getTicketStatusMeta,
+  hasRenderableQrToken,
+} from '../context/ticketDisplayHelpers';
 import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
 import { TicketQrCode } from './TicketQrCode';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
-const STATUS_LABELS = {
-  VALID: { label: 'VALID', bg: '#eaedff', color: '#10164f' },
-  USED: { label: 'USED (CHECKED IN)', bg: '#e6f6ec', color: '#135c31' },
-  CANCELLED: { label: 'CANCELLED', bg: '#fdecea', color: '#9c231b' },
-  EXPIRED: { label: 'EXPIRED', bg: '#f1f3f5', color: '#495057' },
-};
-
 export function MyPassesPage({ onBackHome, onOpenSchedule }) {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const { tickets, loading, error, reloadTickets, cancel } = useTickets();
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [showAllList, setShowAllList] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
   const [expandedFormTicketId, setExpandedFormTicketId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
+  const listSectionRef = useRef(null);
+
+  const primaryIndex = useMemo(() => getPrimaryTicketIndex(tickets), [tickets]);
+
+  useEffect(() => {
+    if (tickets.length === 0) {
+      setSelectedTicketId(null);
+      return;
+    }
+    if (!selectedTicketId || !tickets.some((t) => t.id === selectedTicketId)) {
+      setSelectedTicketId(tickets[Math.max(0, primaryIndex)]?.id || tickets[0].id);
+    }
+  }, [tickets, selectedTicketId, primaryIndex]);
+
+  const activeTicket = useMemo(
+    () => tickets.find((t) => t.id === selectedTicketId) || tickets[0] || null,
+    [tickets, selectedTicketId]
+  );
 
   const handleConfirmCancel = async (ticketId) => {
     setActionError(null);
@@ -47,8 +67,29 @@ export function MyPassesPage({ onBackHome, onOpenSchedule }) {
     }
   };
 
+  const handleToggleMyTickets = () => {
+    if (tickets.length <= 1) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setShowAllList((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => {
+          listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 50);
+      }
+      return next;
+    });
+  };
+
+  const validCount = useMemo(
+    () => tickets.filter((t) => t && t.status === 'VALID').length,
+    [tickets]
+  );
+
   return (
-    <div className="account-shell">
+    <div className="ec-ticket-shell">
       <WorkspaceHeader onBackHome={onBackHome}>
         <button
           type="button"
@@ -60,211 +101,313 @@ export function MyPassesPage({ onBackHome, onOpenSchedule }) {
         </button>
       </WorkspaceHeader>
 
-      <main className="account-container">
-        <section style={{ display: 'grid', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <EventCheckSymbol size={28} arcColor="#10164f" barColor="#304ffe" />
-            <span className="account-badge account-badge--primary">
-              Digital QR Passes ({tickets.length})
-            </span>
-          </div>
-          <h1 className="title" style={{ fontSize: 'clamp(40px, 5vw, 72px)' }}>
-            MY PASSES
-          </h1>
-          <p style={{ fontSize: 15, opacity: 0.82, maxWidth: 640 }}>
-            Every pass below renders the cryptographic QR token issued by EventCheck. Present your
-            QR code at event entry for single-use verification.
-          </p>
-        </section>
+      <main className="ec-ticket-main">
+        <div className="ec-ticket-topbar-row">
+          <h1 className="ec-ticket-heading">Your Tickets</h1>
+          <span
+            className="ec-ticket-count-pill"
+            aria-label={`${tickets.length} total ticket${tickets.length === 1 ? '' : 's'}, ${validCount} valid`}
+          >
+            {tickets.length}
+          </span>
+        </div>
 
         {actionNotice && (
-          <div className="auth-banner auth-banner--success" role="status">
+          <div className="ec-banner ec-banner--success" role="status">
             {actionNotice}
           </div>
         )}
 
         {(error || actionError) && (
-          <div className="auth-banner auth-banner--error" role="alert">
+          <div className="ec-banner ec-banner--error" role="alert">
             {actionError || error}
           </div>
         )}
 
         {loading && tickets.length === 0 ? (
-          <div className="account-panel">
-            <p style={{ opacity: 0.8 }}>Loading your ticket reservations...</p>
-          </div>
-        ) : tickets.length === 0 ? (
-          <div className="account-panel account-panel--accent">
+          <section className="ec-ticket-secondary-panel" role="status" aria-live="polite">
+            <p style={{ fontSize: 14, opacity: 0.88 }}>Loading your ticket reservations...</p>
+          </section>
+        ) : !activeTicket ? (
+          <section className="ec-ticket-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Ticket size={20} color="#304ffe" />
-              <h2 className="title" style={{ fontSize: 26 }}>
+              <Ticket size={22} aria-hidden="true" />
+              <h2 className="ec-ticket-card__title" style={{ fontSize: 32 }}>
                 No Passes Yet
               </h2>
             </div>
-            <p style={{ fontSize: 14, lineHeight: 1.5, opacity: 0.88 }}>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--c4)' }}>
               You have not reserved any tickets yet. Browse published campus events to reserve a
-              free pass.
+              free digital QR pass.
             </p>
             <div>
-              <button type="button" onClick={onOpenSchedule} className="account-action-btn">
+              <button
+                type="button"
+                onClick={onOpenSchedule}
+                className="ec-btn-sm"
+                style={{ backgroundColor: '#ffffff', borderColor: '#ffffff', color: '#10164f' }}
+              >
                 Browse Upcoming Events
               </button>
             </div>
-          </div>
+          </section>
         ) : (
-          <section className="account-grid" aria-label="My Ticket Passes">
-            {tickets.map((ticket) => {
-              const badge = STATUS_LABELS[ticket.status] || STATUS_LABELS.VALID;
-              const cancellable = canCancelTicket(ticket);
-              const isConfirming = confirmingId === ticket.id;
-              const isCancelling = cancellingId === ticket.id;
-              const eventTitle = ticket.event?.title || 'Event Pass';
-              const eventVenue = ticket.event?.venue_name || 'ESTIN Campus';
-              const eventDate = ticket.event?.starts_at
-                ? `${formatEventDate(ticket.event.starts_at)} · ${formatEventTimeRange(
-                    ticket.event.starts_at,
-                    ticket.event.ends_at
-                  )}`
+          <section className="ec-ticket-stage" aria-label="Digital QR Ticket">
+            {(() => {
+              const statusMeta = getTicketStatusMeta(activeTicket.status);
+              const cancellable = canCancelTicket(activeTicket);
+              const isConfirming = confirmingId === activeTicket.id;
+              const isCancelling = cancellingId === activeTicket.id;
+              const eventTitle = activeTicket.event?.title || 'Event Pass';
+              const eventVenue = activeTicket.event?.venue_name || '';
+              const directionsUrl = buildDirectionsUrl(eventVenue);
+              const dateLabel = activeTicket.event?.starts_at
+                ? formatEventDate(activeTicket.event.starts_at)
                 : null;
+              const timeLabel = activeTicket.event?.starts_at
+                ? formatEventTimeRange(activeTicket.event.starts_at, activeTicket.event.ends_at)
+                : null;
+              const holder = getTicketParticipantIdentity(activeTicket, user);
+              const qrReady = hasRenderableQrToken(activeTicket);
 
               return (
-                <article key={ticket.id} className="account-panel">
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                    }}
-                  >
-                    <span
-                      className="account-badge"
-                      style={{ backgroundColor: badge.bg, color: badge.color }}
-                    >
-                      {badge.label}
-                    </span>
-                    {ticket.category?.name && (
-                      <span className="account-badge">{ticket.category.name}</span>
-                    )}
-                  </div>
-
-                  <h2 className="title" style={{ fontSize: 28, lineHeight: 1 }}>
-                    {eventTitle}
-                  </h2>
-
-                  <div style={{ display: 'grid', gap: 6, fontSize: 13, opacity: 0.84 }}>
-                    {eventDate && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <Calendar size={14} /> {eventDate}
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <MapPin size={14} /> {eventVenue}
-                    </div>
-                    <div>Reserved: {formatEventDate(ticket.reserved_at)}</div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'center',
-                      padding: '12px 0',
-                    }}
-                  >
-                    <TicketQrCode
-                      qrToken={ticket.qr_token}
-                      size={164}
-                      label={`QR pass for ${eventTitle}`}
-                    />
-                  </div>
-
-                  {ticket.status === 'VALID' && (ticket.event?.id || ticket.event_id) && (
-                    <div style={{ display: 'grid', gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedFormTicketId((prev) =>
-                            prev === ticket.id ? null : ticket.id
-                          )
-                        }
-                        className="account-action-btn"
+                <>
+                  <article className="ec-ticket-card">
+                    <div className="ec-ticket-card__meta-row">
+                      <span
+                        className="ec-ticket-card__chip"
+                        style={{ backgroundColor: statusMeta.bg, color: statusMeta.color }}
                       >
-                        <ClipboardList size={14} />
-                        <span>
-                          {expandedFormTicketId === ticket.id
-                            ? 'Hide Registration Form'
-                            : 'Registration Form'}
+                        {statusMeta.label}
+                      </span>
+                      {activeTicket.category?.name && (
+                        <span className="ec-ticket-card__chip ec-ticket-card__chip--ghost">
+                          {activeTicket.category.name}
                         </span>
-                      </button>
-
-                      {expandedFormTicketId === ticket.id && (
-                        <EventRegistrationFormPanel
-                          eventId={ticket.event?.id || ticket.event_id}
-                          eventTitle={eventTitle}
-                          ticketId={ticket.id}
-                          compact
-                          showEmptyState
-                          onUnauthorized={logout}
-                        />
                       )}
                     </div>
-                  )}
 
-                  {cancellable && (
                     <div style={{ display: 'grid', gap: 10 }}>
-                      {isConfirming ? (
-                        <div
-                          style={{
-                            padding: 12,
-                            borderRadius: 10,
-                            backgroundColor: '#fdecea',
-                            color: '#9c231b',
-                            display: 'grid',
-                            gap: 10,
-                            fontSize: 13,
-                          }}
-                        >
-                          <div style={{ fontWeight: 700 }}>
-                            Cancel this ticket? Your seat will be released immediately.
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                            <button
-                              type="button"
-                              disabled={isCancelling}
-                              onClick={() => handleConfirmCancel(ticket.id)}
-                              className="account-action-btn"
-                              style={{ borderColor: '#9c231b', color: '#9c231b' }}
-                            >
-                              {isCancelling ? 'Cancelling...' : 'Confirm Cancellation'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isCancelling}
-                              onClick={() => setConfirmingId(null)}
-                              className="account-action-btn"
-                            >
-                              Keep Ticket
-                            </button>
-                          </div>
+                      <h2 className="ec-ticket-card__title">{eventTitle}</h2>
+                      {(dateLabel || timeLabel) && (
+                        <div className="ec-ticket-card__schedule">
+                          <span>{dateLabel || ''}</span>
+                          <span>{timeLabel || ''}</span>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActionError(null);
-                            setConfirmingId(ticket.id);
-                          }}
-                          className="account-action-btn"
-                        >
-                          <XCircle size={14} /> Cancel Reservation
-                        </button>
                       )}
                     </div>
+
+                    <div className="ec-ticket-card__qr-wrap">
+                      {qrReady ? (
+                        <TicketQrCode
+                          qrToken={activeTicket.qr_token}
+                          size={212}
+                          padding={14}
+                          borderRadius={18}
+                          border="none"
+                          includeMargin
+                          className="ec-ticket-card__qr-frame"
+                          label={`QR pass for ${eventTitle}`}
+                        />
+                      ) : (
+                        <div className="ec-ticket-card__qr-missing" role="alert">
+                          QR token is unavailable for this ticket. Refresh your passes or contact
+                          the event organizer.
+                        </div>
+                      )}
+                    </div>
+
+                    <hr className="ec-ticket-card__divider" />
+
+                    <div className="ec-ticket-card__holder">
+                      <div className="ec-ticket-card__holder-name">{holder.fullName}</div>
+                      {holder.email && (
+                        <div className="ec-ticket-card__holder-email">{holder.email}</div>
+                      )}
+                      {eventVenue && (
+                        <div className="ec-ticket-card__venue">
+                          <MapPin size={13} aria-hidden="true" />
+                          <span>{eventVenue}</span>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+
+                  <div
+                    className={`ec-ticket-glass-grid ${
+                      directionsUrl ? '' : 'ec-ticket-glass-grid--single'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={handleToggleMyTickets}
+                      className="ec-ticket-glass-btn"
+                      aria-expanded={tickets.length > 1 ? showAllList : undefined}
+                    >
+                      <span className="ec-ticket-glass-btn__icon" aria-hidden="true">
+                        <ScanLine size={18} />
+                      </span>
+                      <span>
+                        My Tickets{tickets.length > 1 ? ` (${tickets.length})` : ''}
+                      </span>
+                    </button>
+
+                    {directionsUrl && (
+                      <a
+                        href={directionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ec-ticket-glass-btn"
+                      >
+                        <span className="ec-ticket-glass-btn__icon" aria-hidden="true">
+                          <Compass size={18} />
+                        </span>
+                        <span>Get Directions</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {tickets.length > 1 && showAllList && (
+                    <section
+                      ref={listSectionRef}
+                      className="ec-ticket-secondary-panel"
+                      aria-label="All your tickets"
+                    >
+                      <div style={{ fontFamily: 'var(--font-tech)', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--c4)' }}>
+                        Select a Ticket ({tickets.length})
+                      </div>
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {tickets.map((t) => {
+                          const meta = getTicketStatusMeta(t.status);
+                          const isSelected = t.id === activeTicket.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTicketId(t.id);
+                                setConfirmingId(null);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className={`ec-ticket-list-item ${isSelected ? 'is-selected' : ''}`}
+                              aria-pressed={isSelected}
+                            >
+                              <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
+                                <strong style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {t.event?.title || 'Event Pass'}
+                                </strong>
+                                <span style={{ fontSize: 11, color: 'var(--c4)', opacity: 0.85 }}>
+                                  {t.event?.starts_at ? formatEventDate(t.event.starts_at) : '—'}
+                                </span>
+                              </div>
+                              <span
+                                className="ec-ticket-card__chip"
+                                style={{ backgroundColor: meta.bg, color: meta.color, flexShrink: 0 }}
+                              >
+                                {meta.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
                   )}
-                </article>
+
+                  {(activeTicket.status === 'VALID' && (activeTicket.event?.id || activeTicket.event_id)) ||
+                  cancellable ? (
+                    <section className="ec-ticket-secondary-panel" aria-label="Ticket actions">
+                      {activeTicket.status === 'VALID' &&
+                        (activeTicket.event?.id || activeTicket.event_id) && (
+                          <div style={{ display: 'grid', gap: 8 }}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedFormTicketId((prev) =>
+                                  prev === activeTicket.id ? null : activeTicket.id
+                                )
+                              }
+                              className="ec-btn-sm"
+                              style={{ backgroundColor: '#ffffff', borderColor: '#ffffff', color: '#10164f' }}
+                            >
+                              <ClipboardList size={14} />
+                              <span>
+                                {expandedFormTicketId === activeTicket.id
+                                  ? 'Hide Registration Form'
+                                  : 'Registration Form'}
+                              </span>
+                            </button>
+
+                            {expandedFormTicketId === activeTicket.id && (
+                              <div style={{ borderRadius: 12, overflow: 'hidden' }}>
+                                <EventRegistrationFormPanel
+                                  eventId={activeTicket.event?.id || activeTicket.event_id}
+                                  eventTitle={eventTitle}
+                                  ticketId={activeTicket.id}
+                                  compact
+                                  showEmptyState
+                                  onUnauthorized={logout}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                      {cancellable && (
+                        <div>
+                          {isConfirming ? (
+                            <div
+                              className="ec-banner ec-banner--error"
+                              role="alertdialog"
+                              aria-label={`Confirm cancelling ticket for ${eventTitle}`}
+                              style={{ display: 'grid', gap: 10 }}
+                            >
+                              <div style={{ fontWeight: 700 }}>
+                                Cancel this ticket? Your seat will be released immediately.
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                <button
+                                  type="button"
+                                  disabled={isCancelling}
+                                  onClick={() => handleConfirmCancel(activeTicket.id)}
+                                  className="ec-btn-sm"
+                                  style={{ backgroundColor: '#9c231b', borderColor: '#9c231b', color: '#ffffff' }}
+                                >
+                                  {isCancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isCancelling}
+                                  onClick={() => setConfirmingId(null)}
+                                  className="ec-btn-sm"
+                                >
+                                  Keep Ticket
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionError(null);
+                                setConfirmingId(activeTicket.id);
+                              }}
+                              className="ec-btn-sm"
+                              style={{
+                                backgroundColor: 'transparent',
+                                borderColor: 'rgba(255, 255, 255, 0.32)',
+                                color: '#ffffff',
+                              }}
+                            >
+                              <XCircle size={14} /> Cancel Reservation
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  ) : null}
+                </>
               );
-            })}
+            })()}
           </section>
         )}
       </main>

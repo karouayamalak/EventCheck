@@ -11,6 +11,11 @@ export function TicketQrCode({
   bgColor = '#ffffff',
   fgColor = '#10164f',
   label = 'EventCheck QR Pass',
+  padding = 10,
+  borderRadius = 12,
+  border = '1px solid rgba(16, 22, 79, 0.14)',
+  includeMargin = false,
+  className = '',
 }) {
   if (!qrToken) {
     return null;
@@ -18,13 +23,17 @@ export function TicketQrCode({
 
   return (
     <div
+      className={className}
       style={{
         display: 'inline-flex',
-        padding: 10,
-        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding,
+        borderRadius,
         backgroundColor: bgColor,
-        border: '1px solid rgba(16, 22, 79, 0.14)',
+        border,
         flexShrink: 0,
+        maxWidth: '100%',
       }}
       aria-label={label}
     >
@@ -34,7 +43,8 @@ export function TicketQrCode({
         bgColor={bgColor}
         fgColor={fgColor}
         level="M"
-        includeMargin={false}
+        includeMargin={includeMargin}
+        style={{ width: '100%', height: 'auto', maxWidth: size, display: 'block' }}
       />
     </div>
   );

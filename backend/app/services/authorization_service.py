@@ -49,6 +49,22 @@ class AuthorizationService:
         ):
             raise AuthorizationError("You do not have manager access to this club.")
 
+    def ensure_event_manager(
+        self,
+        db: Session,
+        *,
+        user: User,
+        club_id: uuid.UUID | None,
+    ) -> None:
+        """Ensure access to manage an event: admin-only for SCHOOL (club_id=None), else manager."""
+        if self.is_university_admin(user):
+            return
+        if club_id is None:
+            raise AuthorizationError(
+                "Only University Administrators can manage official school events."
+            )
+        self.ensure_club_manager(db, user=user, club_id=club_id)
+
     def ensure_can_search_users(
         self,
         db: Session,

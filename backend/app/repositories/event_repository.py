@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import (
     CapacityType,
+    EventScope,
     EventStatus,
     RegistrationStatus,
     RegistrationType,
@@ -32,6 +33,7 @@ class EventRepository:
         db: Session,
         *,
         club_id: uuid.UUID | None = None,
+        scope: EventScope | None = None,
         status_filter: EventStatus | None = None,
         registration_type: RegistrationType | None = None,
     ) -> list[Event]:
@@ -39,6 +41,8 @@ class EventRepository:
         stmt = select(Event)
         if club_id is not None:
             stmt = stmt.where(Event.club_id == club_id)
+        if scope is not None:
+            stmt = stmt.where(Event.scope == scope)
         if status_filter is not None:
             stmt = stmt.where(Event.status == status_filter)
         if registration_type is not None:
@@ -50,7 +54,8 @@ class EventRepository:
         self,
         db: Session,
         *,
-        club_id: uuid.UUID,
+        club_id: uuid.UUID | None,
+        scope: EventScope = EventScope.CLUB,
         created_by_id: uuid.UUID,
         title: str,
         description: str,
@@ -69,6 +74,7 @@ class EventRepository:
     ) -> Event:
         """Persist a new DRAFT Event and flush it within the active transaction."""
         event = Event(
+            scope=scope,
             club_id=club_id,
             created_by_id=created_by_id,
             title=title,

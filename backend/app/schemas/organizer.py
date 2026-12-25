@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import EventStatus, PermissionCode
+from app.models.enums import EventScope, EventStatus, PermissionCode
 
 
 class EventOrganizerAssignRequest(BaseModel):
@@ -78,7 +78,8 @@ class OrganizerEventSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    club_id: uuid.UUID
+    scope: EventScope = EventScope.CLUB
+    club_id: uuid.UUID | None
     title: str
     starts_at: datetime
     ends_at: datetime

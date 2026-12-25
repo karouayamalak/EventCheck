@@ -66,6 +66,23 @@ def _ensure_club_manager(db: Session, user: User, club_id: uuid.UUID) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
 
+def _can_manage_event(db: Session, user: User | None, club_id: uuid.UUID | None) -> bool:
+    if user is None:
+        return False
+    try:
+        auth_service.ensure_event_manager(db, user=user, club_id=club_id)
+        return True
+    except AuthorizationError:
+        return False
+
+
+def _ensure_event_manager(db: Session, user: User, club_id: uuid.UUID | None) -> None:
+    try:
+        auth_service.ensure_event_manager(db, user=user, club_id=club_id)
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
 def _serialize_website(
     club_id: uuid.UUID,
     config: ClubWebsiteConfig | None,
@@ -286,7 +303,7 @@ def list_event_locations(
     db: Session = Depends(get_db),
 ) -> list[EventLocationResponse]:
     event = _get_event_or_404(db, event_id)
-    if event.status != EventStatus.PUBLISHED and not _can_manage_club(db, current_user, event.club_id):
+    if event.status != EventStatus.PUBLISHED and not _can_manage_event(db, current_user, event.club_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event is not published.")
     rows = list(
         db.scalars(
@@ -306,7 +323,7 @@ def replace_event_locations(
     db: Session = Depends(get_db),
 ) -> list[EventLocationResponse]:
     event = _get_event_or_404(db, event_id)
-    _ensure_club_manager(db, current_user, event.club_id)
+    _ensure_event_manager(db, current_user, event.club_id)
 
     db.execute(delete(EventLocation).where(EventLocation.event_id == event_id))
     created: list[EventLocation] = []
@@ -337,7 +354,7 @@ def list_event_media(
     db: Session = Depends(get_db),
 ) -> list[EventMediaResponse]:
     event = _get_event_or_404(db, event_id)
-    if event.status != EventStatus.PUBLISHED and not _can_manage_club(db, current_user, event.club_id):
+    if event.status != EventStatus.PUBLISHED and not _can_manage_event(db, current_user, event.club_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event is not published.")
     rows = list(
         db.scalars(
@@ -357,7 +374,7 @@ def replace_event_media(
     db: Session = Depends(get_db),
 ) -> list[EventMediaResponse]:
     event = _get_event_or_404(db, event_id)
-    _ensure_club_manager(db, current_user, event.club_id)
+    _ensure_event_manager(db, current_user, event.club_id)
 
     db.execute(delete(EventMedia).where(EventMedia.event_id == event_id))
     created: list[EventMedia] = []

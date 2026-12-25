@@ -120,6 +120,25 @@ class NotificationRepository:
         )
         return list(db.scalars(stmt).all())
 
+    def list_active_university_admin_user_ids(
+        self,
+        db: Session,
+    ) -> list[uuid.UUID]:
+        """Return distinct user IDs of active UNIVERSITY_ADMIN users."""
+        from app.db.seed import UNIVERSITY_ADMIN_ROLE_CODE
+        from app.models.identity import PlatformRole, User
+
+        stmt = (
+            select(User.id)
+            .join(PlatformRole, PlatformRole.id == User.platform_role_id)
+            .where(
+                PlatformRole.code == UNIVERSITY_ADMIN_ROLE_CODE,
+                User.is_active.is_(True),
+            )
+            .distinct()
+        )
+        return list(db.scalars(stmt).all())
+
     # ------------------------------------------------------------------
     # Transactional Outbox Operations
     # ------------------------------------------------------------------

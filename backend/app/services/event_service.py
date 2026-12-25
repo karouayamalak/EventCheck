@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import (
     CapacityType,
     ClubStatus,
+    EventScope,
     EventStatus,
     NotificationType,
     RegistrationStatus,
@@ -90,6 +91,7 @@ class EventService:
             event = self.event_repository.create_event(
                 db,
                 club_id=club.id,
+                scope=EventScope.CLUB,
                 created_by_id=current_user.id,
                 title=payload.title,
                 description=payload.description,
@@ -126,12 +128,64 @@ class EventService:
             db.refresh(cat)
         return _build_event_response(event, categories)
 
+    def create_school_event(
+        self,
+        db: Session,
+        *,
+        payload: EventCreateRequest,
+        current_user: User,
+    ) -> EventResponse:
+        """Create a DRAFT official school-wide event (University Admin only, club_id=None)."""
+        self.authorization_service.ensure_university_admin(current_user)
+
+        try:
+            event = self.event_repository.create_event(
+                db,
+                club_id=None,
+                scope=EventScope.SCHOOL,
+                created_by_id=current_user.id,
+                title=payload.title,
+                description=payload.description,
+                venue_name=payload.venue_name,
+                is_outdoor=payload.is_outdoor,
+                latitude=payload.latitude,
+                longitude=payload.longitude,
+                starts_at=payload.starts_at,
+                ends_at=payload.ends_at,
+                registration_type=payload.registration_type,
+                capacity_type=payload.capacity_type,
+                capacity=payload.capacity,
+                minimum_team_size=payload.minimum_team_size,
+                maximum_team_size=payload.maximum_team_size,
+                registration_deadline=payload.registration_deadline,
+            )
+            categories: list[TicketCategory] = []
+            if event.registration_type == RegistrationType.TEAM:
+                standard_cat = self.event_repository.create_category(
+                    db,
+                    event_id=event.id,
+                    name=HACKATHON_STANDARD_CATEGORY_NAME,
+                    quota=event.capacity if event.capacity_type == CapacityType.LIMITED else None,
+                    is_active=True,
+                )
+                categories.append(standard_cat)
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise EventConflictError("School event could not be created due to a conflict.") from exc
+
+        db.refresh(event)
+        for cat in categories:
+            db.refresh(cat)
+        return _build_event_response(event, categories)
+
     def list_events(
         self,
         db: Session,
         *,
         current_user: User | None,
         club_id: uuid.UUID | None = None,
+        scope: EventScope | None = None,
         status_filter: EventStatus | None = None,
         registration_type: RegistrationType | None = None,
     ) -> list[EventResponse]:
@@ -142,7 +196,7 @@ class EventService:
         if is_admin:
             effective_status = status_filter
         elif status_filter is not None and status_filter != EventStatus.PUBLISHED:
-            if club_id is None or current_user is None:
+            if scope == EventScope.SCHOOL or club_id is None or current_user is None:
                 raise AuthorizationError(
                     "Only administrators or owning club managers can list non-published events."
                 )
@@ -158,6 +212,7 @@ class EventService:
         events = self.event_repository.list_events(
             db,
             club_id=club_id,
+            scope=scope,
             status_filter=effective_status,
             registration_type=registration_type,
         )
@@ -182,7 +237,7 @@ class EventService:
         if event.status != EventStatus.PUBLISHED:
             if current_user is None:
                 raise AuthorizationError("You do not have access to this event.")
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -204,7 +259,7 @@ class EventService:
         if event is None:
             raise EventNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -344,7 +399,7 @@ class EventService:
         if event is None:
             raise EventNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -367,6 +422,38 @@ class EventService:
         categories = self.event_repository.list_categories(db, event.id)
         return _build_event_response(event, categories)
 
+    def unpublish_event(
+        self,
+        db: Session,
+        *,
+        event_id: uuid.UUID,
+        current_user: User,
+    ) -> EventResponse:
+        """Safely unpublish a PUBLISHED event back to DRAFT and close new registrations.
+
+        Existing reservations, issued QR tickets, and attendance records are preserved.
+        """
+        event = self.event_repository.get_by_id_for_update(db, event_id)
+        if event is None:
+            raise EventNotFoundError("Event not found.")
+
+        self.authorization_service.ensure_event_manager(
+            db,
+            user=current_user,
+            club_id=event.club_id,
+        )
+
+        if event.status != EventStatus.PUBLISHED:
+            raise EventConflictError("Only PUBLISHED events can be unpublished.")
+
+        event.status = EventStatus.DRAFT
+        event.registration_status = RegistrationStatus.CLOSED
+
+        db.commit()
+        db.refresh(event)
+        categories = self.event_repository.list_categories(db, event.id)
+        return _build_event_response(event, categories)
+
     def cancel_event(
         self,
         db: Session,
@@ -379,7 +466,7 @@ class EventService:
         if event is None:
             raise EventNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -427,7 +514,7 @@ class EventService:
         if event.status != EventStatus.PUBLISHED:
             if current_user is None:
                 raise AuthorizationError("You do not have access to this event.")
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -448,7 +535,7 @@ class EventService:
         if event is None:
             raise EventNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -503,7 +590,7 @@ class EventService:
         if event is None:
             raise EventNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,

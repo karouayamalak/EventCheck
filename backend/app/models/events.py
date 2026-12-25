@@ -56,8 +56,7 @@ class Event(Base):
             name="team_size_bounds",
         ),
         CheckConstraint(
-            "(scope = 'CLUB' AND club_id IS NOT NULL) OR "
-            "(scope = 'SCHOOL' AND club_id IS NULL)",
+            "(scope = 'CLUB' AND club_id IS NOT NULL) OR " "(scope = 'SCHOOL' AND club_id IS NULL)",
             name="event_scope_club_consistency",
         ),
         Index("ix_events_club_id_status", "club_id", "status"),

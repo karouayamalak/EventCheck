@@ -42,7 +42,9 @@ def platform_env(
     db = testing_session()
     try:
         seed_initial_data(db)
-        user_role = db.scalar(select(PlatformRole).where(PlatformRole.code == DEFAULT_USER_ROLE_CODE))
+        user_role = db.scalar(
+            select(PlatformRole).where(PlatformRole.code == DEFAULT_USER_ROLE_CODE)
+        )
         admin_role = db.scalar(
             select(PlatformRole).where(PlatformRole.code == UNIVERSITY_ADMIN_ROLE_CODE)
         )
@@ -239,7 +241,12 @@ def test_club_leadership_ordering_and_permissions(platform_env) -> None:
     m_mgr = client.post(
         f"/api/v1/clubs/{club_id}/leadership",
         headers=_auth(ids["manager"]),
-        json={"full_name": "Bob Manager", "role_title": "Events Manager", "role_tier": "MANAGER", "display_order": 1},
+        json={
+            "full_name": "Bob Manager",
+            "role_title": "Events Manager",
+            "role_tier": "MANAGER",
+            "display_order": 1,
+        },
     )
     assert m_mgr.status_code == 201
 
@@ -312,7 +319,7 @@ def test_multiple_event_locations_and_media(platform_env) -> None:
     )
     assert put_locs.status_code == 200
     locs = client.get(f"/api/v1/events/{ev_pub}/locations").json()
-    assert [l["name"] for l in locs] == ["Main Auditorium", "Workshop Room B"]
+    assert [loc["name"] for loc in locs] == ["Main Auditorium", "Workshop Room B"]
 
     # Promotional media references
     put_media = client.put(
@@ -320,8 +327,17 @@ def test_multiple_event_locations_and_media(platform_env) -> None:
         headers=_auth(ids["manager"]),
         json={
             "media": [
-                {"media_type": "COVER", "url": "https://example.com/banner.jpg", "caption": "Main Banner", "display_order": 0},
-                {"media_type": "PROMO", "url": "https://example.com/teaser.mp4", "display_order": 1},
+                {
+                    "media_type": "COVER",
+                    "url": "https://example.com/banner.jpg",
+                    "caption": "Main Banner",
+                    "display_order": 0,
+                },
+                {
+                    "media_type": "PROMO",
+                    "url": "https://example.com/teaser.mp4",
+                    "display_order": 1,
+                },
             ]
         },
     )

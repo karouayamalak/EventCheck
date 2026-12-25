@@ -20,9 +20,7 @@ from app.models.enums import (
     ClubRole,
     ClubStatus,
     EventScope,
-    EventStatus,
     PermissionCode,
-    RegistrationStatus,
     RegistrationType,
 )
 from app.models.events import Event
@@ -50,7 +48,9 @@ def school_env(
     db = testing_session()
     try:
         seed_initial_data(db)
-        user_role = db.scalar(select(PlatformRole).where(PlatformRole.code == DEFAULT_USER_ROLE_CODE))
+        user_role = db.scalar(
+            select(PlatformRole).where(PlatformRole.code == DEFAULT_USER_ROLE_CODE)
+        )
         admin_role = db.scalar(
             select(PlatformRole).where(PlatformRole.code == UNIVERSITY_ADMIN_ROLE_CODE)
         )
@@ -221,7 +221,9 @@ def test_admin_creates_school_event_and_club_manager_is_blocked(
 
     # Club manager cannot inspect draft, list non-published SCHOOL, edit, publish, add category,
     # assign organizer, or update locations/media on the SCHOOL event
-    assert client.get(f"/api/v1/events/{event_id}", headers=_auth(ids["manager"])).status_code == 403
+    assert (
+        client.get(f"/api/v1/events/{event_id}", headers=_auth(ids["manager"])).status_code == 403
+    )
     assert (
         client.get(
             "/api/v1/events?scope=SCHOOL&status=DRAFT",

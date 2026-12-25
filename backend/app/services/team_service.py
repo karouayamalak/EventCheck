@@ -666,18 +666,11 @@ class TeamService:
                 event_id=event.id,
                 team_id=team.id,
             )
+            notification_repo = self.notification_service.notification_repository
             if event.club_id is not None:
-                manager_ids = (
-                    self.notification_service.notification_repository.list_active_club_manager_user_ids(
-                        db, event.club_id
-                    )
-                )
+                manager_ids = notification_repo.list_active_club_manager_user_ids(db, event.club_id)
             else:
-                manager_ids = (
-                    self.notification_service.notification_repository.list_active_university_admin_user_ids(
-                        db
-                    )
-                )
+                manager_ids = notification_repo.list_active_university_admin_user_ids(db)
             self.notification_service.enqueue_notification_outbox(
                 db,
                 event_id=event.id,

@@ -167,7 +167,9 @@ def publish_club_website(
 
     config = db.scalar(select(ClubWebsiteConfig).where(ClubWebsiteConfig.club_id == club_id))
     if config is None:
-        config = ClubWebsiteConfig(club_id=club_id, draft_sections_json=[], published_sections_json=[])
+        config = ClubWebsiteConfig(
+            club_id=club_id, draft_sections_json=[], published_sections_json=[]
+        )
         db.add(config)
 
     now = datetime.now(UTC)
@@ -303,7 +305,9 @@ def list_event_locations(
     db: Session = Depends(get_db),
 ) -> list[EventLocationResponse]:
     event = _get_event_or_404(db, event_id)
-    if event.status != EventStatus.PUBLISHED and not _can_manage_event(db, current_user, event.club_id):
+    if event.status != EventStatus.PUBLISHED and not _can_manage_event(
+        db, current_user, event.club_id
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event is not published.")
     rows = list(
         db.scalars(
@@ -354,7 +358,9 @@ def list_event_media(
     db: Session = Depends(get_db),
 ) -> list[EventMediaResponse]:
     event = _get_event_or_404(db, event_id)
-    if event.status != EventStatus.PUBLISHED and not _can_manage_event(db, current_user, event.club_id):
+    if event.status != EventStatus.PUBLISHED and not _can_manage_event(
+        db, current_user, event.club_id
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event is not published.")
     rows = list(
         db.scalars(

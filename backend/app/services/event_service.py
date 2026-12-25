@@ -172,7 +172,9 @@ class EventService:
             db.commit()
         except IntegrityError as exc:
             db.rollback()
-            raise EventConflictError("School event could not be created due to a conflict.") from exc
+            raise EventConflictError(
+                "School event could not be created due to a conflict."
+            ) from exc
 
         db.refresh(event)
         for cat in categories:

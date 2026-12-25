@@ -94,16 +94,6 @@ export function TicketReservationPanel({
             <ArrowUpRight size={14} />
           </button>
         </div>
-
-        {displayTicket.status === 'VALID' && displayTicket.id && (
-          <EventRegistrationFormPanel
-            eventId={event.id}
-            eventTitle={event.title}
-            ticketId={displayTicket.id}
-            compact
-            onUnauthorized={logout}
-          />
-        )}
       </div>
     );
   }

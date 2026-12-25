@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   BarChart3,
   CheckCircle2,
   ClipboardList,
@@ -24,9 +23,9 @@ import {
   getAuthorizedEventsForPermission,
   SCAN_RESULT_OPTIONS,
 } from '../context/attendanceHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventCheckSymbol } from './EventCheckBrand';
 import { QrCameraScanner } from './QrCameraScanner';
-import { ScrlText } from './ScrlText';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const PAGE_LIMIT = 20;
 
@@ -183,13 +182,7 @@ export function ScannerAttendancePage({
   if (!hasAccess) {
     return (
       <div className="account-shell">
-        <header className="auth-topbar">
-          <button type="button" onClick={onBackHome} className="auth-back-btn">
-            <ArrowLeft size={16} />
-            <ScrlText>Back to EventCheck</ScrlText>
-          </button>
-          <EventCheckLogo variant="dark" height={28} />
-        </header>
+        <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash} />
         <main className="account-container" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
           <div className="account-panel">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#E44A42' }}>
@@ -225,34 +218,25 @@ export function ScannerAttendancePage({
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
-        </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {canAlsoViewOther && (
-            <button
-              type="button"
-              onClick={() => onNavigateHash?.(isScannerMode ? '#attendance' : '#scanner')}
-              className="account-action-btn"
-            >
-              {isScannerMode ? <ClipboardList size={14} /> : <ScanLine size={14} />}
-              <span>{isScannerMode ? 'Attendance Logs' : 'QR Scanner'}</span>
-            </button>
-          )}
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
+        {canAlsoViewOther && (
           <button
             type="button"
-            onClick={() => onNavigateHash?.('#account')}
+            onClick={() => onNavigateHash?.(isScannerMode ? '#attendance' : '#scanner')}
             className="account-action-btn"
           >
-            Account
+            {isScannerMode ? <ClipboardList size={14} /> : <ScanLine size={14} />}
+            <span>{isScannerMode ? 'Attendance Logs' : 'QR Scanner'}</span>
           </button>
-        </div>
-      </header>
+        )}
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>
@@ -467,34 +451,55 @@ export function ScannerAttendancePage({
               ) : logsData.items.length === 0 ? (
                 <p style={{ opacity: 0.78 }}>No scan logs match the current filter.</p>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--c9)' }}>
-                        <th style={{ padding: '10px 8px' }}>Result</th>
-                        <th style={{ padding: '10px 8px' }}>Holder</th>
-                        <th style={{ padding: '10px 8px' }}>Scanned At</th>
-                        <th style={{ padding: '10px 8px' }}>Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {logsData.items.map((item) => (
-                        <tr key={item.id} style={{ borderBottom: '1px solid rgba(16,22,79,0.08)' }}>
-                          <td style={{ padding: '10px 8px' }}>
-                            <span className="account-badge">{item.scan_result}</span>
-                          </td>
-                          <td style={{ padding: '10px 8px' }}>{item.holder_email || '—'}</td>
-                          <td style={{ padding: '10px 8px' }}>
-                            {new Date(item.scanned_at).toLocaleString()}
-                          </td>
-                          <td style={{ padding: '10px 8px', opacity: 0.85 }}>
-                            {item.rejection_reason || '—'}
-                          </td>
+                <>
+                  <div className="ec-att-table" style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--c9)' }}>
+                          <th style={{ padding: '10px 8px' }}>Result</th>
+                          <th style={{ padding: '10px 8px' }}>Holder</th>
+                          <th style={{ padding: '10px 8px' }}>Scanned At</th>
+                          <th style={{ padding: '10px 8px' }}>Note</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {logsData.items.map((item) => (
+                          <tr key={item.id} style={{ borderBottom: '1px solid rgba(16,22,79,0.08)' }}>
+                            <td style={{ padding: '10px 8px' }}>
+                              <span className="account-badge">{item.scan_result}</span>
+                            </td>
+                            <td style={{ padding: '10px 8px' }}>{item.holder_email || '—'}</td>
+                            <td style={{ padding: '10px 8px' }}>
+                              {new Date(item.scanned_at).toLocaleString()}
+                            </td>
+                            <td style={{ padding: '10px 8px', opacity: 0.85 }}>
+                              {item.rejection_reason || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="ec-att-cards" aria-label="Attendance logs mobile view">
+                    {logsData.items.map((item) => (
+                      <div key={item.id} className="ec-att-card">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="account-badge">{item.scan_result}</span>
+                          <span style={{ fontSize: 11, opacity: 0.75 }}>
+                            {new Date(item.scanned_at).toLocaleString()}
+                          </span>
+                        </div>
+                        <div style={{ fontWeight: 700, wordBreak: 'break-word' }}>
+                          {item.holder_email || '—'}
+                        </div>
+                        {item.rejection_reason && (
+                          <div style={{ fontSize: 12, opacity: 0.85 }}>{item.rejection_reason}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowLeft,
   ArrowUpRight,
   Building2,
   CalendarCheck2,
@@ -19,8 +18,8 @@ import { useTickets } from '../context/TicketsContext';
 import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
-import { ScrlText } from './ScrlText';
+import { EventCheckSymbol } from './EventCheckBrand';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHash }) {
   const { tickets } = useTickets();
@@ -67,28 +66,19 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
+        <button
+          type="button"
+          onClick={refreshSession}
+          disabled={loading}
+          className="account-action-btn"
+        >
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            onClick={refreshSession}
-            disabled={loading}
-            className="account-action-btn"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button type="button" onClick={handleLogout} className="account-action-btn">
-            <LogOut size={14} /> Sign Out
-          </button>
-        </div>
-      </header>
+        <button type="button" onClick={handleLogout} className="account-action-btn">
+          <LogOut size={14} /> Sign Out
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 12 }}>

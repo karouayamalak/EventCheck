@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, CloudSun, QrCode, RefreshCw, Users, X } from 'lucide-react';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckSymbol } from './EventCheckBrand';
@@ -91,6 +91,22 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
   const [activeEvent, setActiveEvent] = useState(null);
   const [selectedClub, setSelectedClub] = useState('all');
   const { clubs, scheduleEvents, loading, error, isFallbackEvents, reload } = usePublicCatalog();
+
+  useEffect(() => {
+    if (!activeEvent) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setActiveEvent(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeEvent]);
 
   const visibleEvents =
     selectedClub === 'all'
@@ -270,6 +286,7 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="event-modal-title"
           onClick={() => setActiveEvent(null)}
           style={{
             position: 'fixed',
@@ -280,7 +297,8 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 20,
+            padding: '16px',
+            overflowY: 'auto',
           }}
         >
           <div
@@ -288,12 +306,15 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
             style={{
               width: '100%',
               maxWidth: 460,
+              maxHeight: '90dvh',
+              overflowY: 'auto',
+              WebkitOverflowScrolling: 'touch',
               borderRadius: 18,
               background: activeClub ? activeClub.theme.heroGradient : '#10164f',
               backgroundColor: activeClub ? activeClub.theme.bg : '#10164f',
               color: activeClub ? activeClub.theme.text : '#ffffff',
               border: `1px solid ${activeClub ? activeClub.theme.cardBorder : 'rgba(255,255,255,0.25)'}`,
-              padding: 26,
+              padding: 22,
               boxShadow: '0 32px 72px rgba(0, 0, 0, 0.55)',
             }}
           >
@@ -338,7 +359,19 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
                   )}
                 </div>
               </div>
-              <button type="button" onClick={() => setActiveEvent(null)} aria-label="Close">
+              <button
+                type="button"
+                onClick={() => setActiveEvent(null)}
+                aria-label="Close"
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 999,
+                }}
+              >
                 <X size={20} />
               </button>
             </div>
@@ -361,7 +394,7 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
               >
                 {activeEvent.mode}
               </div>
-              <h3 className="title" style={{ fontSize: 30, marginTop: 6 }}>
+              <h3 id="event-modal-title" className="title" style={{ fontSize: 30, marginTop: 6 }}>
                 {activeEvent.title}
               </h3>
               <p style={{ fontSize: 13, opacity: 0.8, marginTop: 6 }}>

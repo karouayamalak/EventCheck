@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
   RefreshCw,
@@ -19,8 +18,8 @@ import {
   canReviewTeamApplications,
   getAuthorizedTeamEventsForReviewer,
 } from '../context/teamHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
-import { ScrlText } from './ScrlText';
+import { EventCheckSymbol } from './EventCheckBrand';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const STATUS_BADGES = {
   PENDING: { bg: '#fff7d6', color: '#735100' },
@@ -177,13 +176,7 @@ export function ApplicationsReviewPage({ onBackHome, onNavigateHash }) {
   if (!hasAccess) {
     return (
       <div className="account-shell">
-        <header className="auth-topbar">
-          <button type="button" onClick={onBackHome} className="auth-back-btn">
-            <ArrowLeft size={16} />
-            <ScrlText>Back to EventCheck</ScrlText>
-          </button>
-          <EventCheckLogo variant="dark" height={28} />
-        </header>
+        <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash} />
         <main className="account-container" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
           <div className="account-panel">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#E44A42' }}>
@@ -214,32 +207,23 @@ export function ApplicationsReviewPage({ onBackHome, onNavigateHash }) {
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
+        <button
+          type="button"
+          onClick={loadApplications}
+          disabled={loading || !selectedEventId}
+          className="account-action-btn"
+        >
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            onClick={loadApplications}
-            disabled={loading || !selectedEventId}
-            className="account-action-btn"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateHash?.('#account')}
-            className="account-action-btn"
-          >
-            Account
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

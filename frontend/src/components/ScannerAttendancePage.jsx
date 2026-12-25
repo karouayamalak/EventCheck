@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   BarChart3,
   CheckCircle2,
   ClipboardList,
@@ -24,9 +23,9 @@ import {
   getAuthorizedEventsForPermission,
   SCAN_RESULT_OPTIONS,
 } from '../context/attendanceHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventCheckSymbol } from './EventCheckBrand';
 import { QrCameraScanner } from './QrCameraScanner';
-import { ScrlText } from './ScrlText';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const PAGE_LIMIT = 20;
 
@@ -183,13 +182,7 @@ export function ScannerAttendancePage({
   if (!hasAccess) {
     return (
       <div className="account-shell">
-        <header className="auth-topbar">
-          <button type="button" onClick={onBackHome} className="auth-back-btn">
-            <ArrowLeft size={16} />
-            <ScrlText>Back to EventCheck</ScrlText>
-          </button>
-          <EventCheckLogo variant="dark" height={28} />
-        </header>
+        <WorkspaceHeader onBackHome={onBackHome} />
         <main className="account-container" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
           <div className="account-panel">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#E44A42' }}>
@@ -225,34 +218,25 @@ export function ScannerAttendancePage({
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
-        </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {canAlsoViewOther && (
-            <button
-              type="button"
-              onClick={() => onNavigateHash?.(isScannerMode ? '#attendance' : '#scanner')}
-              className="account-action-btn"
-            >
-              {isScannerMode ? <ClipboardList size={14} /> : <ScanLine size={14} />}
-              <span>{isScannerMode ? 'Attendance Logs' : 'QR Scanner'}</span>
-            </button>
-          )}
+      <WorkspaceHeader onBackHome={onBackHome}>
+        {canAlsoViewOther && (
           <button
             type="button"
-            onClick={() => onNavigateHash?.('#account')}
+            onClick={() => onNavigateHash?.(isScannerMode ? '#attendance' : '#scanner')}
             className="account-action-btn"
           >
-            Account
+            {isScannerMode ? <ClipboardList size={14} /> : <ScanLine size={14} />}
+            <span>{isScannerMode ? 'Attendance Logs' : 'QR Scanner'}</span>
           </button>
-        </div>
-      </header>
+        )}
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

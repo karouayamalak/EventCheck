@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -27,8 +26,8 @@ import {
   normalizeFormResponseForDisplay,
   resolveSelectedResponseEvent,
 } from '../context/formHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
-import { ScrlText } from './ScrlText';
+import { EventCheckSymbol } from './EventCheckBrand';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const PAGE_LIMIT = 20;
 
@@ -296,12 +295,7 @@ export function FormResponsesPage({
   if (!authorized) {
     return (
       <div className="account-shell">
-        <header className="auth-topbar">
-          <button type="button" onClick={onBackHome} className="auth-back-btn">
-            <ArrowLeft size={16} />
-            <ScrlText>Back to EventCheck</ScrlText>
-          </button>
-          <EventCheckLogo variant="dark" height={28} />
+        <WorkspaceHeader onBackHome={onBackHome}>
           <button
             type="button"
             onClick={() => onNavigateHash?.('#account')}
@@ -309,7 +303,7 @@ export function FormResponsesPage({
           >
             Account
           </button>
-        </header>
+        </WorkspaceHeader>
 
         <main className="account-container">
           <section className="account-panel" role="alert">
@@ -341,41 +335,32 @@ export function FormResponsesPage({
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome}>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => onNavigateHash?.('#forms')}
+            className="account-action-btn"
+          >
+            <ClipboardList size={14} /> Manage Forms
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setRetryCount((c) => c + 1)}
+          disabled={loading || !selectedEventId}
+          className="account-action-btn"
+        >
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => onNavigateHash?.('#forms')}
-              className="account-action-btn"
-            >
-              <ClipboardList size={14} /> Manage Forms
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setRetryCount((c) => c + 1)}
-            disabled={loading || !selectedEventId}
-            className="account-action-btn"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateHash?.('#account')}
-            className="account-action-btn"
-          >
-            Account
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

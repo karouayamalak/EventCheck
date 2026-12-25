@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
   Calendar,
   ClipboardList,
   MapPin,
@@ -12,10 +11,10 @@ import { canCancelTicket } from '../api/tickets';
 import { formatEventDate, formatEventTimeRange } from '../api/public';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventCheckSymbol } from './EventCheckBrand';
 import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
-import { ScrlText } from './ScrlText';
 import { TicketQrCode } from './TicketQrCode';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const STATUS_LABELS = {
   VALID: { label: 'VALID', bg: '#eaedff', color: '#10164f' },
@@ -50,25 +49,16 @@ export function MyPassesPage({ onBackHome, onOpenSchedule }) {
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome}>
+        <button
+          type="button"
+          onClick={reloadTickets}
+          disabled={loading}
+          className="account-action-btn"
+        >
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            onClick={reloadTickets}
-            disabled={loading}
-            className="account-action-btn"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-        </div>
-      </header>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

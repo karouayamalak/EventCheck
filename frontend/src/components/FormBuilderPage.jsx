@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   CheckCircle2,
   ClipboardList,
@@ -35,8 +34,8 @@ import {
   sortFormFields,
   validateAndBuildFormPayload,
 } from '../context/formHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
-import { ScrlText } from './ScrlText';
+import { EventCheckSymbol } from './EventCheckBrand';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const INPUT_STYLE = {
   width: '100%',
@@ -281,12 +280,7 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
   if (!authorized) {
     return (
       <div className="account-shell">
-        <header className="auth-topbar">
-          <button type="button" onClick={onBackHome} className="auth-back-btn">
-            <ArrowLeft size={16} />
-            <ScrlText>Back to EventCheck</ScrlText>
-          </button>
-          <EventCheckLogo variant="dark" height={28} />
+        <WorkspaceHeader onBackHome={onBackHome}>
           <button
             type="button"
             onClick={() => onNavigateHash?.('#account')}
@@ -294,7 +288,7 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
           >
             Account
           </button>
-        </header>
+        </WorkspaceHeader>
 
         <main className="account-container">
           <section className="account-panel" role="alert">
@@ -327,32 +321,23 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome}>
+        <button
+          type="button"
+          onClick={loadForms}
+          disabled={loadingForms || !selectedEventId}
+          className="account-action-btn"
+        >
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            onClick={loadForms}
-            disabled={loadingForms || !selectedEventId}
-            className="account-action-btn"
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateHash?.('#account')}
-            className="account-action-btn"
-          >
-            Account
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

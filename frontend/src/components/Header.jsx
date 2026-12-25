@@ -176,6 +176,9 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            gap: 24,
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -231,12 +234,27 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
             }}
           >
             {isAuthenticated ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '4px 16px',
+                  width: '100%',
+                }}
+              >
                 {showScannerLink && (
                   <a
                     href="#scanner"
                     onClick={(e) => handleLink(e, '#scanner')}
-                    style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      minHeight: 44,
+                      fontWeight: 700,
+                      color: '#ffffff',
+                      textDecoration: 'underline',
+                    }}
                   >
                     Scanner
                   </a>
@@ -244,21 +262,42 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                 <a
                   href="#teams"
                   onClick={(e) => handleLink(e, '#teams')}
-                  style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    textDecoration: 'underline',
+                  }}
                 >
                   Teams
                 </a>
                 <a
                   href="#passes"
                   onClick={(e) => handleLink(e, '#passes')}
-                  style={{ fontWeight: 700, color: '#ffffff', textDecoration: 'underline' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    textDecoration: 'underline',
+                  }}
                 >
                   My Passes
                 </a>
                 <a
                   href="#account"
                   onClick={(e) => handleLink(e, '#account')}
-                  style={{ fontWeight: 700, color: '#eaedff', textDecoration: 'underline' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#eaedff',
+                    textDecoration: 'underline',
+                  }}
                 >
                   {user?.full_name || 'Account'}
                 </a>
@@ -268,24 +307,43 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                     setMobileOpen(false);
                     logout();
                   }}
-                  style={{ fontWeight: 700, color: '#ffd7d4' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#ffd7d4',
+                  }}
                 >
                   Sign Out
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 16px' }}>
                 <a
                   href="#login"
                   onClick={(e) => handleLink(e, '#login')}
-                  style={{ fontWeight: 700, color: '#eaedff', textDecoration: 'underline' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#eaedff',
+                    textDecoration: 'underline',
+                  }}
                 >
                   Sign In
                 </a>
                 <a
                   href="#register"
                   onClick={(e) => handleLink(e, '#register')}
-                  style={{ fontWeight: 700, color: '#ffffff' }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    fontWeight: 700,
+                    color: '#ffffff',
+                  }}
                 >
                   Register
                 </a>

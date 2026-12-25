@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
   CheckCircle2,
   ClipboardCopy,
@@ -28,9 +27,9 @@ import { useAuth } from '../context/AuthContext';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { canSubmitTeamFormResponse } from '../context/formHelpers';
 import { evaluateTeamSubmissionReadiness, isTeamLeader } from '../context/teamHelpers';
-import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventCheckSymbol } from './EventCheckBrand';
 import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
-import { ScrlText } from './ScrlText';
+import { WorkspaceHeader } from './WorkspaceHeader';
 
 const INVITATION_BADGE_STYLES = {
   ACCEPTED: { bg: '#e6f6ec', color: '#135c31' },
@@ -278,27 +277,18 @@ export function TeamsPage({ initialEventId = null, onBackHome, onOpenPasses, onN
 
   return (
     <div className="account-shell">
-      <header className="auth-topbar">
-        <button type="button" onClick={onBackHome} className="auth-back-btn">
-          <ArrowLeft size={16} />
-          <ScrlText>Back to EventCheck</ScrlText>
+      <WorkspaceHeader onBackHome={onBackHome}>
+        <button type="button" onClick={loadTeams} disabled={loading} className="account-action-btn">
+          <RefreshCw size={14} /> Refresh
         </button>
-
-        <EventCheckLogo variant="dark" height={28} />
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <button type="button" onClick={loadTeams} disabled={loading} className="account-action-btn">
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateHash?.('#account')}
-            className="account-action-btn"
-          >
-            Account
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          onClick={() => onNavigateHash?.('#account')}
+          className="account-action-btn"
+        >
+          Account
+        </button>
+      </WorkspaceHeader>
 
       <main className="account-container">
         <section style={{ display: 'grid', gap: 10 }}>

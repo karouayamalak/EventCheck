@@ -28,6 +28,20 @@ class WeatherForecastPoint(BaseModel):
     precipitation_probability: int | None = None
 
 
+class DailyWeatherPoint(BaseModel):
+    """Single scheduled event day's forecast (or explicit unavailable entry)."""
+
+    date: str
+    available: bool = False
+    weather_code: int | None = None
+    condition: str | None = None
+    temperature_max_c: float | None = None
+    temperature_min_c: float | None = None
+    precipitation_probability_max: int | None = None
+    wind_speed_max_kmh: float | None = None
+    message: str | None = None
+
+
 class EventWeatherResponse(BaseModel):
     """Normalized weather forecast payload for an outdoor event."""
 
@@ -37,6 +51,7 @@ class EventWeatherResponse(BaseModel):
     is_outdoor: bool
     latitude: float | None = None
     longitude: float | None = None
+    location_name: str | None = None
     forecast_time: datetime | None = None
     temperature_c: float | None = None
     weather_code: int | None = None
@@ -47,4 +62,5 @@ class EventWeatherResponse(BaseModel):
     stale: bool = False
     last_updated_at: datetime | None = None
     message: str | None = None
+    daily: list[DailyWeatherPoint] = Field(default_factory=list)
     hourly: list[WeatherForecastPoint] = Field(default_factory=list)

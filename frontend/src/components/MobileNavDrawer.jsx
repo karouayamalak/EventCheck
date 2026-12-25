@@ -24,6 +24,7 @@ import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canAccessClubManagement } from '../context/clubManagementHelpers';
 import { canAccessEventManagement } from '../context/eventManagementHelpers';
+import { canAccessOrganizerPage } from '../context/organizerManagementHelpers';
 import { EventCheckLogo } from './EventCheckBrand';
 
 /**
@@ -73,6 +74,11 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
   const allowEventManagement = canAccessEventManagement({
     isUniversityAdmin,
     isClubManager,
+  });
+  const allowOrganizerPage = canAccessOrganizerPage({
+    isUniversityAdmin,
+    isClubManager,
+    organizerAssignments,
   });
 
   // Lock background scroll, handle Escape key, and manage focus while open.
@@ -154,6 +160,15 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
           : []),
         ...(allowEventManagement
           ? [{ label: 'Manage Events', href: '#events-manage', icon: Calendar }]
+          : []),
+        ...(allowOrganizerPage
+          ? [
+              {
+                label: isUniversityAdmin || isClubManager ? 'Manage Organizers' : 'My Assignments',
+                href: '#organizers-manage',
+                icon: Users,
+              },
+            ]
           : []),
         ...(allowApplications
           ? [{ label: 'Team Applications', href: '#applications', icon: ClipboardCheck }]

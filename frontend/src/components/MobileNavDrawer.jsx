@@ -23,6 +23,7 @@ import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelp
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canAccessClubManagement } from '../context/clubManagementHelpers';
+import { canAccessEventManagement } from '../context/eventManagementHelpers';
 import { EventCheckLogo } from './EventCheckBrand';
 
 /**
@@ -66,6 +67,10 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
     organizerAssignments,
   });
   const allowClubManagement = canAccessClubManagement({
+    isUniversityAdmin,
+    isClubManager,
+  });
+  const allowEventManagement = canAccessEventManagement({
     isUniversityAdmin,
     isClubManager,
   });
@@ -146,6 +151,9 @@ export function MobileNavDrawer({ open, onClose, onNavigate, returnFocusRef }) {
         ...(allowAttendance ? [{ label: 'Attendance', href: '#attendance', icon: ClipboardList }] : []),
         ...(allowClubManagement
           ? [{ label: 'Manage Clubs', href: '#clubs-manage', icon: Building2 }]
+          : []),
+        ...(allowEventManagement
+          ? [{ label: 'Manage Events', href: '#events-manage', icon: Calendar }]
           : []),
         ...(allowApplications
           ? [{ label: 'Team Applications', href: '#applications', icon: ClipboardCheck }]

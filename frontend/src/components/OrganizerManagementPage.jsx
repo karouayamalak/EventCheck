@@ -21,6 +21,10 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { createRequestGuard } from '../context/formHelpers';
 import {
+  getOrganizerAssignmentShortcuts,
+  getOrganizerRevokeDialogLabel,
+} from '../context/managementUxHelpers';
+import {
   ORGANIZER_PERMISSION_CODES,
   canAccessOrganizerPage,
   canManageOrganizers,
@@ -179,6 +183,8 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
     setEditingOrg(null);
     setConfirmRevoke(null);
     setSelectedUser(null);
+    setSearchQuery('');
+    setSearchError(null);
     setSearchResults([]);
     setAssignErrors([]);
     setEditErrors([]);
@@ -365,22 +371,54 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
           </section>
 
           <section style={{ display: 'grid', gap: 12 }}>
-            {(organizerAssignments || []).map((a) => (
-              <article key={a.id} className="account-panel">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CalendarCheck2 size={18} color="#304ffe" />
-                  <h2 className="title" style={{ fontSize: 24 }}>{a.event?.title || 'Assigned Event'}</h2>
-                </div>
-                <div style={{ fontSize: 12, opacity: 0.75 }}>Status: {a.event?.status || '—'}</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {(a.permissions || []).map((code) => (
-                    <span key={code} className="account-badge" title={getPermissionMeta(code).description}>
-                      {code}
-                    </span>
-                  ))}
-                </div>
-              </article>
-            ))}
+            {(organizerAssignments || []).map((a) => {
+              const shortcuts = onNavigateHash
+                ? getOrganizerAssignmentShortcuts(a.permissions, a.event?.id || a.event_id)
+                : [];
+              return (
+                <article key={a.id} className="account-panel">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <CalendarCheck2 size={18} color="#304ffe" />
+                    <h2 className="title" style={{ fontSize: 24 }}>{a.event?.title || 'Assigned Event'}</h2>
+                  </div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>Status: {a.event?.status || '—'}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {(a.permissions || []).map((code) => (
+                      <span key={code} className="account-badge" title={getPermissionMeta(code).description}>
+                        {code}
+                      </span>
+                    ))}
+                  </div>
+                  {shortcuts.length > 0 && (
+                    <div
+                      aria-label={`Authorized tools for ${a.event?.title || 'assigned event'}`}
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 8,
+                        paddingTop: 10,
+                        borderTop: '1px solid rgba(16, 22, 79, 0.08)',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.72 }}>
+                        Open:
+                      </span>
+                      {shortcuts.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => onNavigateHash?.(s.href)}
+                          className="ec-btn-sm"
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </section>
         </main>
       </div>
@@ -649,7 +687,12 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
                       )}
 
                       {isRevoking && (
-                        <div className="ec-banner ec-banner--warning" role="alertdialog" style={{ display: 'grid', gap: 8 }}>
+                        <div
+                          className="ec-banner ec-banner--warning"
+                          role="alertdialog"
+                          aria-label={getOrganizerRevokeDialogLabel(org.user?.full_name || org.user_id)}
+                          style={{ display: 'grid', gap: 8 }}
+                        >
                           <span>
                             Revoke organizer access for <strong>{org.user?.full_name || org.user_id}</strong>? They will immediately lose all assigned capabilities for this event.
                           </span>

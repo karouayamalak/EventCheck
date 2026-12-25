@@ -1,7 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { ChevronDown, LogOut, ScanLine, Ticket, User, Users } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, ScanLine, Ticket, User, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { canAccessScanner } from '../context/attendanceHelpers';
+import { getNotificationHeaderLabel } from '../context/managementUxHelpers';
+import { formatNotificationBadgeCount } from '../context/notificationsHelpers';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
 import { ScrlText } from './ScrlText';
 import {
@@ -16,6 +19,8 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
   const menuBtnRef = useRef(null);
   const { isAuthenticated, loading, user, isUniversityAdmin, isClubManager, organizerAssignments, logout } =
     useAuth();
+  const { unreadCount } = useNotifications();
+  const unreadBadge = formatNotificationBadgeCount(unreadCount);
   const showScannerLink = canAccessScanner({
     isUniversityAdmin,
     isClubManager,
@@ -109,6 +114,25 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
                     <a href="#teams" onClick={(e) => handleLink(e, '#teams')}>
                       <Users size={14} strokeWidth={2.4} />
                       <ScrlText>Teams</ScrlText>
+                    </a>
+                  </div>
+                  <div className="nav-item">
+                    <a
+                      href="#notifications"
+                      onClick={(e) => handleLink(e, '#notifications')}
+                      aria-label={getNotificationHeaderLabel(unreadBadge)}
+                    >
+                      <Bell size={14} strokeWidth={2.4} />
+                      <ScrlText>Alerts</ScrlText>
+                      {unreadBadge && (
+                        <span
+                          className="account-badge account-badge--primary"
+                          style={{ padding: '1px 6px', fontSize: 10, lineHeight: 1.3 }}
+                          aria-hidden="true"
+                        >
+                          {unreadBadge}
+                        </span>
+                      )}
                     </a>
                   </div>
                   <div className="nav-item">

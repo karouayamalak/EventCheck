@@ -34,6 +34,11 @@ import {
   validateEventUpdatePayload,
 } from '../context/eventManagementHelpers';
 import { createRequestGuard } from '../context/formHelpers';
+import {
+  getEventConfirmDialogLabel,
+  getEventLifecycleBusyLabel,
+  getEventWorkspaceShortcuts,
+} from '../context/managementUxHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
@@ -601,6 +606,9 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
               const showCats = categoriesEventId === ev.id;
               const isEditing = editingEvent?.id === ev.id;
               const pending = confirmAction?.event?.id === ev.id ? confirmAction : null;
+              const shortcuts = onNavigateHash
+                ? getEventWorkspaceShortcuts(ev, { isUniversityAdmin, isClubManager })
+                : [];
 
               return (
                 <article key={ev.id} className="account-panel">
@@ -662,8 +670,41 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                     </div>
                   </div>
 
+                  {shortcuts.length > 0 && (
+                    <div
+                      aria-label={`Quick links for ${ev.title}`}
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 8,
+                        paddingTop: 10,
+                        borderTop: '1px solid rgba(16, 22, 79, 0.08)',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', opacity: 0.72 }}>
+                        Tools:
+                      </span>
+                      {shortcuts.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => onNavigateHash?.(s.href)}
+                          className="ec-btn-sm"
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {pending && (
-                    <div className="ec-banner ec-banner--warning" role="alertdialog" style={{ display: 'grid', gap: 8 }}>
+                    <div
+                      className="ec-banner ec-banner--warning"
+                      role="alertdialog"
+                      aria-label={getEventConfirmDialogLabel(pending.type, ev.title)}
+                      style={{ display: 'grid', gap: 8 }}
+                    >
                       <span>
                         {pending.type === 'publish'
                           ? `Publish "${ev.title}" and open registration immediately?`
@@ -681,7 +722,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                             color: '#ffffff',
                           }}
                         >
-                          {busyKey ? 'Working...' : pending.type === 'publish' ? 'Confirm Publish' : 'Confirm Cancel'}
+                          {getEventLifecycleBusyLabel(busyKey, pending.type, ev.id)}
                         </button>
                         <button type="button" onClick={() => setConfirmAction(null)} className="ec-btn-sm">Keep As Is</button>
                       </div>

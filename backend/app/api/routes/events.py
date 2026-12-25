@@ -21,15 +21,18 @@ from app.schemas.event import (
     TicketCategoryResponse,
     TicketCategoryUpdateRequest,
 )
+from app.schemas.weather import EventWeatherResponse
 from app.services.authorization_service import AuthorizationError
 from app.services.event_service import (
     EventConflictError,
     EventNotFoundError,
     EventService,
 )
+from app.services.weather_service import WeatherService
 
 router = APIRouter(tags=["Events & Categories"])
 event_service = EventService()
+weather_service = WeatherService()
 
 
 @router.post(
@@ -106,6 +109,30 @@ def list_events(
             status_filter=status_filter,
             registration_type=registration_type,
         )
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/events/{event_id}/weather",
+    response_model=EventWeatherResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get cached Open-Meteo weather forecast for an outdoor event",
+)
+def get_event_weather(
+    event_id: uuid.UUID,
+    current_user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),
+) -> EventWeatherResponse:
+    """Return live or cached Open-Meteo forecast for an eligible outdoor event."""
+    try:
+        return weather_service.get_event_weather(
+            db,
+            event_id=event_id,
+            current_user=current_user,
+        )
+    except EventNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except AuthorizationError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 

@@ -25,6 +25,7 @@ import { FormResponsesPage } from './components/FormResponsesPage';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { NotificationsPage } from './components/NotificationsPage';
 import { ClubManagementPage } from './components/ClubManagementPage';
+import { EventManagementPage } from './components/EventManagementPage';
 import { buildLoginHash, parseHashRoute } from './context/hashRoutes';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -399,7 +400,8 @@ export function App() {
         selector === '#forms' ||
         selector === '#form-responses' ||
         selector === '#notifications' ||
-        selector === '#clubs-manage'
+        selector === '#clubs-manage' ||
+        selector === '#events-manage'
       ) {
         navigateToHash(selector);
         return;
@@ -586,6 +588,22 @@ export function App() {
         <ClubManagementPage
           onBackHome={backToLanding}
           onOpenClub={openClubPage}
+          onNavigateHash={navigateToHash}
+        />
+        {bottomNav}
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'events-manage') {
+    return (
+      <ProtectedView
+        returnHash="#events-manage"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <EventManagementPage
+          onBackHome={backToLanding}
           onNavigateHash={navigateToHash}
         />
         {bottomNav}

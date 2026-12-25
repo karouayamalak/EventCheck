@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  canAccessEventManagement,
+  canCancelEvent,
+  canPublishEvent,
+  fromDateTimeLocalValue,
+  toDateTimeLocalValue,
+  validateCategoryPayload,
+  validateEventCreatePayload,
+  validateEventUpdatePayload,
+} from './eventManagementHelpers.js';
+
+test('event management permissions and lifecycle predicates match backend rules', () => {
+  assert.equal(canAccessEventManagement({ isUniversityAdmin: true }), true);
+  assert.equal(canAccessEventManagement({ isClubManager: true }), true);
+  assert.equal(canAccessEventManagement({ isUniversityAdmin: false, isClubManager: false }), false);
+
+  assert.equal(canPublishEvent({ status: 'DRAFT', categories: [{ is_active: true }] }), true);
+  assert.equal(canPublishEvent({ status: 'DRAFT', categories: [{ is_active: false }] }), false);
+  assert.equal(canPublishEvent({ status: 'PUBLISHED', categories: [{ is_active: true }] }), false);
+
+  assert.equal(canCancelEvent({ status: 'DRAFT' }), true);
+  assert.equal(canCancelEvent({ status: 'PUBLISHED' }), true);
+  assert.equal(canCancelEvent({ status: 'CANCELLED' }), false);
+  assert.equal(canCancelEvent({ status: 'COMPLETED' }), false);
+});
+
+test('datetime-local conversions round-trip valid timestamps safely', () => {
+  const iso = '2027-01-15T14:30:00.000Z';
+  const local = toDateTimeLocalValue(iso);
+  assert.match(local, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.equal(new Date(fromDateTimeLocalValue(local)).getTime(), new Date('2027-01-15T14:30:00.000Z').getTime());
+  assert.equal(toDateTimeLocalValue(''), '');
+  assert.equal(fromDateTimeLocalValue(''), null);
+});
+
+test('validateEventCreatePayload handles INDIVIDUAL, TEAM, and validation errors', () => {
+  const ind = validateEventCreatePayload({
+    clubId: 'club-1',
+    title: '  Tech Talk  ',
+    description: 'Deep dive into web architecture.',
+    venueName: 'Main Hall',
+    isOutdoor: false,
+    startsAt: '2027-02-01T10:00',
+    endsAt: '2027-02-01T12:00',
+    registrationDeadline: '2027-01-31T23:59',
+    registrationType: 'INDIVIDUAL',
+    capacityType: 'LIMITED',
+    capacity: '100',
+  });
+  assert.equal(ind.valid, true);
+  assert.equal(ind.payload.title, 'Tech Talk');
+  assert.equal(ind.payload.capacity, 100);
+  assert.equal(ind.payload.minimum_team_size, null);
+
+  const team = validateEventCreatePayload({
+    clubId: 'club-1',
+    title: 'Hackathon',
+    description: 'Annual university hackathon.',
+    venueName: 'Campus Hub',
+    startsAt: '2027-03-01T09:00',
+    endsAt: '2027-03-02T18:00',
+    registrationType: 'TEAM',
+    capacityType: 'UNLIMITED',
+    minimumTeamSize: '2',
+    maximumTeamSize: '5',
+  });
+  assert.equal(team.valid, true);
+  assert.equal(team.payload.capacity, null);
+  assert.equal(team.payload.minimum_team_size, 2);
+  assert.equal(team.payload.maximum_team_size, 5);
+
+  const bad = validateEventCreatePayload({
+    clubId: '',
+    title: 'A',
+    description: 'No',
+    venueName: 'X',
+    startsAt: '2027-02-02T12:00',
+    endsAt: '2027-02-01T10:00',
+    registrationDeadline: '2027-02-05T10:00',
+    registrationType: 'TEAM',
+    capacityType: 'LIMITED',
+    capacity: '0',
+    minimumTeamSize: '4',
+    maximumTeamSize: '2',
+  });
+  assert.equal(bad.valid, false);
+  assert.ok(bad.errors.length >= 7);
+});
+
+test('validateEventUpdatePayload omits immutable registration_type and validateCategoryPayload checks quota', () => {
+  const upd = validateEventUpdatePayload({
+    registrationType: 'INDIVIDUAL',
+    title: 'Updated Talk',
+    description: 'Updated talk description.',
+    venueName: 'Room 101',
+    startsAt: '2027-02-01T10:00',
+    endsAt: '2027-02-01T12:00',
+    capacityType: 'UNLIMITED',
+    registrationStatus: 'OPEN',
+  });
+  assert.equal(upd.valid, true);
+  assert.equal('registration_type' in upd.payload, false);
+  assert.equal(upd.payload.registration_status, 'OPEN');
+
+  const catOpen = validateCategoryPayload({ name: ' General ', quota: '', isActive: true });
+  assert.equal(catOpen.valid, true);
+  assert.deepEqual(catOpen.payload, { name: 'General', quota: null, is_active: true });
+
+  const catBad = validateCategoryPayload({ name: ' ', quota: '-5' });
+  assert.equal(catBad.valid, false);
+  assert.equal(catBad.errors.length, 2);
+});

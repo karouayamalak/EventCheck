@@ -22,6 +22,7 @@ import { canAccessAttendance, canAccessScanner } from '../context/attendanceHelp
 import { canReviewTeamApplications } from '../context/teamHelpers';
 import { canManageForms, canViewFormResponses } from '../context/formHelpers';
 import { canAccessClubManagement } from '../context/clubManagementHelpers';
+import { canAccessEventManagement } from '../context/eventManagementHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
@@ -70,6 +71,10 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
     organizerAssignments,
   });
   const allowClubManagement = canAccessClubManagement({
+    isUniversityAdmin,
+    isClubManager,
+  });
+  const allowEventManagement = canAccessEventManagement({
     isUniversityAdmin,
     isClubManager,
   });
@@ -169,6 +174,15 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
                     className="account-action-btn"
                   >
                     <Building2 size={14} /> Manage Clubs
+                  </button>
+                )}
+                {allowEventManagement && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateHash?.('#events-manage')}
+                    className="account-action-btn"
+                  >
+                    <CalendarCheck2 size={14} /> Manage Events
                   </button>
                 )}
                 {allowApplications && (

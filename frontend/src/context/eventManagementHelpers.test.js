@@ -5,7 +5,10 @@ import {
   canAccessEventManagement,
   canCancelEvent,
   canPublishEvent,
+  canUnpublishEvent,
   fromDateTimeLocalValue,
+  getEventOrganizerLabel,
+  getEventScope,
   getPublishConfirmText,
   getPublishNoticeMessage,
   toDateTimeLocalValue,
@@ -177,4 +180,33 @@ test('publish confirmation and notice messages distinguish open vs closed regist
     getPublishNoticeMessage('Demo Day', false),
     'Event "Demo Day" published with registration closed.'
   );
+});
+
+test('SCHOOL events validate without clubId and support unpublish & organizer labels', () => {
+  const schoolRes = validateEventCreatePayload({
+    scope: 'SCHOOL',
+    clubId: '',
+    title: 'ESTIN Innovation Day',
+    description: 'Official school-wide innovation showcase.',
+    venueName: 'Main Auditorium',
+    startsAt: '2027-04-01T09:00',
+    endsAt: '2027-04-01T17:00',
+    registrationType: 'INDIVIDUAL',
+    capacityType: 'LIMITED',
+    capacity: '200',
+  });
+  assert.equal(schoolRes.valid, true);
+  assert.equal(schoolRes.payload.title, 'ESTIN Innovation Day');
+
+  assert.equal(canUnpublishEvent({ status: 'PUBLISHED' }), true);
+  assert.equal(canUnpublishEvent({ status: 'DRAFT' }), false);
+  assert.equal(canUnpublishEvent({ status: 'CANCELLED' }), false);
+
+  assert.equal(getEventScope({ scope: 'SCHOOL', club_id: null }), 'SCHOOL');
+  assert.equal(getEventScope({ club_id: null }), 'SCHOOL');
+  assert.equal(getEventScope({ scope: 'CLUB', club_id: 'c-1' }), 'CLUB');
+
+  const clubMap = new Map([['c-1', { name: 'ByteCraft' }]]);
+  assert.equal(getEventOrganizerLabel({ scope: 'SCHOOL', club_id: null }, clubMap), 'ESTIN Official');
+  assert.equal(getEventOrganizerLabel({ scope: 'CLUB', club_id: 'c-1' }, clubMap), 'ByteCraft');
 });

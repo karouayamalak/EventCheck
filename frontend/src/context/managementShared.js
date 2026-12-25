@@ -44,6 +44,7 @@ export async function loadAuthorizedEventsForScope({
   token,
   isUniversityAdmin = false,
   clubFilter = '',
+  scopeFilter = '',
   statusFilter = '',
   listEventsFn,
   listMyManagedClubsFn,
@@ -53,14 +54,22 @@ export async function loadAuthorizedEventsForScope({
   }
 
   if (isUniversityAdmin) {
-    const events = await listEventsFn(token, {
-      clubId: clubFilter || undefined,
+    const filters = {
+      clubId: scopeFilter === 'SCHOOL' ? undefined : clubFilter || undefined,
       status: statusFilter || undefined,
-    });
+    };
+    if (scopeFilter) {
+      filters.scope = scopeFilter;
+    }
+    const events = await listEventsFn(token, filters);
     return {
       clubs: null,
       events: Array.isArray(events) ? events : [],
     };
+  }
+
+  if (scopeFilter === 'SCHOOL') {
+    return { clubs: [], events: [] };
   }
 
   const managed = await listMyManagedClubsFn(token);

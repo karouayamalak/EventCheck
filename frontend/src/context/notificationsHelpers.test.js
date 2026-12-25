@@ -9,6 +9,7 @@ import {
   formatNotificationBadgeCount,
   getNotificationTypeLabel,
   NOTIFICATION_TYPES,
+  resolveOffsetAfterRemoval,
 } from './notificationsHelpers.js';
 
 test('NOTIFICATION_TYPES matches all 9 backend enum values and labels are readable', () => {
@@ -150,4 +151,32 @@ test('applyMarkOneRead and applyMarkAllRead update read status and unread count 
   const afterAll = applyMarkAllRead(afterOne);
   assert.equal(afterAll.unreadCount, 0);
   assert.ok(afterAll.items.every((item) => item.is_read === true));
+});
+
+test('resolveOffsetAfterRemoval steps back when last unread item on page N is cleared', () => {
+  // Items still remain on current page -> keep offset
+  assert.equal(
+    resolveOffsetAfterRemoval({ currentOffset: 20, limit: 20, remainingItemsCount: 3, nextTotal: 23 }),
+    20
+  );
+  // Last item on page 2 removed, total dropped to 20 -> step back to page 1 (offset 0)
+  assert.equal(
+    resolveOffsetAfterRemoval({ currentOffset: 20, limit: 20, remainingItemsCount: 0, nextTotal: 20 }),
+    0
+  );
+  // Last item on page 3 removed, total dropped to 40 -> step back to page 2 (offset 20)
+  assert.equal(
+    resolveOffsetAfterRemoval({ currentOffset: 40, limit: 20, remainingItemsCount: 0, nextTotal: 40 }),
+    20
+  );
+  // Last item overall removed -> offset 0
+  assert.equal(
+    resolveOffsetAfterRemoval({ currentOffset: 0, limit: 20, remainingItemsCount: 0, nextTotal: 0 }),
+    0
+  );
+  // Last item visible on page 1 removed, but more items exist beyond -> stay at 0 so caller refetches
+  assert.equal(
+    resolveOffsetAfterRemoval({ currentOffset: 0, limit: 20, remainingItemsCount: 0, nextTotal: 5 }),
+    0
+  );
 });

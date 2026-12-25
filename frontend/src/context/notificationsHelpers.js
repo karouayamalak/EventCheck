@@ -149,3 +149,28 @@ export function applyMarkAllRead(state) {
     unreadCount: 0,
   };
 }
+
+/**
+ * Determine the next pagination offset after removing an item from a filtered view
+ * (for example, marking the last unread notification on page N as read).
+ */
+export function resolveOffsetAfterRemoval({
+  currentOffset = 0,
+  limit = 20,
+  remainingItemsCount = 0,
+  nextTotal = 0,
+} = {}) {
+  const safeLimit = Math.max(1, Number(limit) || 20);
+  const safeOffset = Math.max(0, Number(currentOffset) || 0);
+  const safeTotal = Math.max(0, Number(nextTotal) || 0);
+  if (remainingItemsCount > 0) {
+    return safeOffset;
+  }
+  if (safeTotal <= 0) {
+    return 0;
+  }
+  if (safeOffset >= safeTotal) {
+    return Math.max(0, Math.floor((safeTotal - 1) / safeLimit) * safeLimit);
+  }
+  return safeOffset;
+}

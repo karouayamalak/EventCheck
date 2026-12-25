@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiError, apiDelete, apiPut, buildApiUrl, getApiBaseUrl } from './client.js';
+import { ApiError, apiDelete, apiPatch, apiPut, buildApiUrl, getApiBaseUrl } from './client.js';
 import {
   getMe,
   getMyManagedClubs,
@@ -224,5 +224,53 @@ test('apiPut sends JSON body with Bearer token and handles 200 and 204 responses
     assert.equal(res, null);
   } finally {
     restore204();
+  }
+});
+
+test('apiPatch sends JSON body with Bearer token and handles 200, 204, and errors', async () => {
+  let captured;
+  const restore200 = mockFetch(async (url, opts) => {
+    captured = { url, opts };
+    return jsonResponse(200, { id: 'club-1', status: 'SUSPENDED' });
+  });
+
+  try {
+    const res = await apiPatch(
+      '/clubs/club-1/status',
+      { status: 'SUSPENDED' },
+      { token: 'tok-patch' }
+    );
+    assert.equal(captured.url, 'http://127.0.0.1:8000/api/v1/clubs/club-1/status');
+    assert.equal(captured.opts.method, 'PATCH');
+    assert.equal(captured.opts.headers['Content-Type'], 'application/json');
+    assert.equal(captured.opts.headers.Authorization, 'Bearer tok-patch');
+    assert.deepEqual(JSON.parse(captured.opts.body), { status: 'SUSPENDED' });
+    assert.deepEqual(res, { id: 'club-1', status: 'SUSPENDED' });
+  } finally {
+    restore200();
+  }
+
+  const restore204 = mockFetch(async () => ({
+    ok: true,
+    status: 204,
+    headers: { get: () => null },
+  }));
+  try {
+    const res = await apiPatch('/clubs/club-1', { name: 'Renamed' }, { token: 'tok-patch' });
+    assert.equal(res, null);
+  } finally {
+    restore204();
+  }
+
+  const restoreErr = mockFetch(async () =>
+    jsonResponse(403, { detail: 'Administrator privileges required.' })
+  );
+  try {
+    await assert.rejects(
+      () => apiPatch('/clubs/club-1/status', { status: 'ACTIVE' }, { token: 'tok-user' }),
+      (err) => err instanceof ApiError && err.status === 403 && err.message === 'Administrator privileges required.'
+    );
+  } finally {
+    restoreErr();
   }
 });

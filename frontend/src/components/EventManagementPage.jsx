@@ -91,6 +91,8 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
   const [categoriesEventId, setCategoriesEventId] = useState(null);
   const [newCatDraft, setNewCatDraft] = useState({ name: '', quota: '', isActive: true });
   const [catErrors, setCatErrors] = useState([]);
+  const [editingCat, setEditingCat] = useState(null); // { eventId, catId, name, quota, isActive }
+  const [editCatErrors, setEditCatErrors] = useState([]);
 
   const guardRef = useRef(createRequestGuard());
 
@@ -305,6 +307,51 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
       await loadData();
     } catch (err) {
       handleApiError(err, 'Unable to create ticket category.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const openEditCategory = (eventId, cat) => {
+    setError(null);
+    setNotice(null);
+    setEditCatErrors([]);
+    setEditingCat({
+      eventId,
+      catId: cat.id,
+      name: cat.name || '',
+      quota: cat.quota != null ? String(cat.quota) : '',
+      isActive: Boolean(cat.is_active),
+    });
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    if (!token || !editingCat || busyKey) return;
+    setError(null);
+    setNotice(null);
+
+    const res = validateCategoryPayload({
+      name: editingCat.name,
+      quota: editingCat.quota,
+      isActive: editingCat.isActive,
+    });
+    if (!res.valid) {
+      setEditCatErrors(res.errors);
+      return;
+    }
+    setEditCatErrors([]);
+    setBusyKey(`edit-cat-${editingCat.catId}`);
+    try {
+      const updated = await updateEventCategory(token, editingCat.eventId, editingCat.catId, {
+        name: res.payload.name,
+        quota: res.payload.quota,
+      });
+      setNotice(`Updated ticket category "${updated.name}".`);
+      setEditingCat(null);
+      await loadData();
+    } catch (err) {
+      handleApiError(err, 'Unable to update ticket category.');
     } finally {
       setBusyKey(null);
     }
@@ -577,7 +624,16 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                       <button type="button" onClick={() => openEditEvent(ev)} className="ec-btn-sm">
                         <Edit3 size={13} /> Edit
                       </button>
-                      <button type="button" onClick={() => { setCatErrors([]); setCategoriesEventId(showCats ? null : ev.id); }} className="ec-btn-sm">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCatErrors([]);
+                          setEditCatErrors([]);
+                          setEditingCat(null);
+                          setCategoriesEventId(showCats ? null : ev.id);
+                        }}
+                        className="ec-btn-sm"
+                      >
                         <Ticket size={13} /> {showCats ? 'Hide Categories' : `Categories (${cats.length})`}
                       </button>
                       {ev.status === 'DRAFT' && (
@@ -665,6 +721,12 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                           <input type="datetime-local" value={editDraft.endsAt} onChange={(e) => setEditDraft((p) => ({ ...p, endsAt: e.target.value }))} className="ec-input" />
                         </label>
                         <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                          <span>Registration Deadline</span>
+                          <input type="datetime-local" value={editDraft.registrationDeadline} onChange={(e) => setEditDraft((p) => ({ ...p, registrationDeadline: e.target.value }))} className="ec-input" />
+                        </label>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+                        <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
                           <span>Capacity Type</span>
                           <select value={editDraft.capacityType} onChange={(e) => setEditDraft((p) => ({ ...p, capacityType: e.target.value }))} className="ec-select">
                             {CAPACITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -676,7 +738,23 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                             <input type="number" min={1} value={editDraft.capacity} onChange={(e) => setEditDraft((p) => ({ ...p, capacity: e.target.value }))} className="ec-input" />
                           </label>
                         )}
+                        {editDraft.registrationType === 'TEAM' && (
+                          <>
+                            <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                              <span>Min Team Size *</span>
+                              <input type="number" min={1} value={editDraft.minimumTeamSize} onChange={(e) => setEditDraft((p) => ({ ...p, minimumTeamSize: e.target.value }))} className="ec-input" />
+                            </label>
+                            <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                              <span>Max Team Size *</span>
+                              <input type="number" min={1} value={editDraft.maximumTeamSize} onChange={(e) => setEditDraft((p) => ({ ...p, maximumTeamSize: e.target.value }))} className="ec-input" />
+                            </label>
+                          </>
+                        )}
                       </div>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+                        <input type="checkbox" checked={editDraft.isOutdoor} onChange={(e) => setEditDraft((p) => ({ ...p, isOutdoor: e.target.checked }))} />
+                        <span>Outdoor event</span>
+                      </label>
                       {editErrors.length > 0 && (
                         <div className="ec-banner ec-banner--error" role="alert">
                           <ul style={{ paddingLeft: 18, listStyle: 'disc' }}>{editErrors.map((m) => <li key={m}>{m}</li>)}</ul>
@@ -698,16 +776,64 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                         <p style={{ fontSize: 13, opacity: 0.78 }}>No ticket categories configured yet. Add at least one active category to publish.</p>
                       ) : (
                         <div style={{ display: 'grid', gap: 8 }}>
-                          {cats.map((c) => (
-                            <div key={c.id} style={{ padding: 10, borderRadius: 8, backgroundColor: '#ffffff', border: '1px solid var(--c9)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                              <div>
-                                <strong>{c.name}</strong> · {c.quota != null ? `${c.reserved_count}/${c.quota}` : `${c.reserved_count} reserved (Open)`}
+                          {cats.map((c) => {
+                            const isEditingThisCat = editingCat?.eventId === ev.id && editingCat?.catId === c.id;
+                            return (
+                              <div key={c.id} style={{ padding: 10, borderRadius: 8, backgroundColor: '#ffffff', border: '1px solid var(--c9)', display: 'grid', gap: 8, fontSize: 13 }}>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                  <div>
+                                    <strong>{c.name}</strong> · {c.quota != null ? `${c.reserved_count}/${c.quota}` : `${c.reserved_count} reserved (Open)`}
+                                  </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                    <button type="button" disabled={Boolean(busyKey)} onClick={() => openEditCategory(ev.id, c)} className="ec-btn-sm">
+                                      <Edit3 size={12} /> Edit
+                                    </button>
+                                    <button type="button" disabled={Boolean(busyKey)} onClick={() => handleToggleCategory(ev.id, c)} className="ec-btn-sm">
+                                      {busyKey === `toggle-cat-${c.id}` ? 'Updating...' : c.is_active ? 'Deactivate' : 'Activate'}
+                                    </button>
+                                  </div>
+                                </div>
+                                {isEditingThisCat && (
+                                  <form onSubmit={handleSaveCategory} noValidate style={{ display: 'grid', gap: 8, paddingTop: 8, borderTop: '1px solid rgba(16,22,79,0.08)' }}>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                      <input
+                                        type="text"
+                                        aria-label="Category name"
+                                        placeholder="Category name"
+                                        value={editingCat.name}
+                                        onChange={(e) => setEditingCat((p) => ({ ...p, name: e.target.value }))}
+                                        className="ec-input"
+                                        style={{ flex: '1 1 160px' }}
+                                      />
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        aria-label="Category quota"
+                                        placeholder="Quota (blank = open)"
+                                        value={editingCat.quota}
+                                        onChange={(e) => setEditingCat((p) => ({ ...p, quota: e.target.value }))}
+                                        className="ec-input"
+                                        style={{ flex: '0 1 160px' }}
+                                      />
+                                      <button type="submit" disabled={Boolean(busyKey)} className="ec-btn-sm" style={{ backgroundColor: '#304ffe', borderColor: '#304ffe', color: '#ffffff' }}>
+                                        {busyKey === `edit-cat-${c.id}` ? 'Saving...' : 'Save'}
+                                      </button>
+                                      <button type="button" disabled={Boolean(busyKey)} onClick={() => { setEditingCat(null); setEditCatErrors([]); }} className="ec-btn-sm">
+                                        Cancel
+                                      </button>
+                                    </div>
+                                    {editCatErrors.length > 0 && (
+                                      <div className="ec-banner ec-banner--error" role="alert">
+                                        <ul style={{ paddingLeft: 18, listStyle: 'disc' }}>
+                                          {editCatErrors.map((m) => <li key={m}>{m}</li>)}
+                                        </ul>
+                                      </div>
+                                    )}
+                                  </form>
+                                )}
                               </div>
-                              <button type="button" disabled={Boolean(busyKey)} onClick={() => handleToggleCategory(ev.id, c)} className="ec-btn-sm">
-                                {c.is_active ? 'Deactivate' : 'Activate'}
-                              </button>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
 

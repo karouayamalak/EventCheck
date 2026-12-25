@@ -22,6 +22,7 @@ import {
   fetchNotificationsState,
   getNotificationTypeLabel,
   NOTIFICATION_TYPES,
+  resolveOffsetAfterRemoval,
 } from '../context/notificationsHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
 import { WorkspaceHeader } from './WorkspaceHeader';
@@ -108,18 +109,31 @@ export function NotificationsPage({ onBackHome, onNavigateHash }) {
     setBusyId(notificationId);
     try {
       const updated = await markNotificationRead(token, notificationId);
-      setState((prev) => {
-        const next = applyMarkOneRead(prev, notificationId, updated);
-        setUnreadCount(next.unreadCount);
-        if (readFilter === 'unread') {
-          return {
-            ...next,
-            items: next.items.filter((item) => item.id !== notificationId),
-            total: Math.max(0, next.total - 1),
-          };
+      const next = applyMarkOneRead(state, notificationId, updated);
+      setUnreadCount(next.unreadCount);
+      if (readFilter === 'unread') {
+        const remainingItems = next.items.filter((item) => item.id !== notificationId);
+        const nextTotal = Math.max(0, next.total - 1);
+        const nextOffset = resolveOffsetAfterRemoval({
+          currentOffset: offset,
+          limit: next.limit,
+          remainingItemsCount: remainingItems.length,
+          nextTotal,
+        });
+        setState({
+          ...next,
+          items: remainingItems,
+          total: nextTotal,
+          offset: nextOffset,
+        });
+        if (nextOffset !== offset) {
+          setOffset(nextOffset);
+        } else if (remainingItems.length === 0 && nextTotal > 0) {
+          setRetryCount((c) => c + 1);
         }
-        return next;
-      });
+      } else {
+        setState(next);
+      }
       setNotice('Notification marked as read.');
     } catch (err) {
       if (err?.isUnauthorized || err?.status === 401) {

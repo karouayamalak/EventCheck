@@ -28,7 +28,6 @@ export function sanitizeReturnHash(candidate) {
     lowerBase === '#teams' ||
     lowerBase === '#applications' ||
     lowerBase === '#forms' ||
-    lowerBase === '#notifications' ||
     lowerBase === '#form-responses' ||
     lowerBase === '#notifications' ||
     lowerBase === '#clubs-manage' ||

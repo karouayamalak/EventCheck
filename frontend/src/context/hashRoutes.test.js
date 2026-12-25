@@ -106,6 +106,7 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
     redirectTo: null,
   });
   assert.equal(sanitizeReturnHash('#notifications'), '#notifications');
+  assert.equal(sanitizeReturnHash('#NOTIFICATIONS'), '#NOTIFICATIONS');
   assert.deepEqual(parseHashRoute('#clubs-manage'), {
     view: 'clubs-manage',
     clubSlug: null,

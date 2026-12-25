@@ -112,4 +112,48 @@ test('validateEventUpdatePayload omits immutable registration_type and validateC
   const catBad = validateCategoryPayload({ name: ' ', quota: '-5' });
   assert.equal(catBad.valid, false);
   assert.equal(catBad.errors.length, 2);
+
+  // Explicit test for deadline, isOutdoor, and TEAM size edits
+  const teamUpd = validateEventUpdatePayload({
+    registrationType: 'TEAM',
+    title: 'Updated Hackathon',
+    description: 'Updated hackathon description.',
+    venueName: 'Main Courtyard',
+    isOutdoor: true,
+    startsAt: '2027-03-01T09:00',
+    endsAt: '2027-03-02T18:00',
+    registrationDeadline: '2027-02-28T23:59',
+    capacityType: 'LIMITED',
+    capacity: '120',
+    minimumTeamSize: '3',
+    maximumTeamSize: '6',
+    registrationStatus: 'OPEN',
+  });
+  assert.equal(teamUpd.valid, true);
+  assert.equal('registration_type' in teamUpd.payload, false);
+  assert.equal(teamUpd.payload.is_outdoor, true);
+  assert.ok(teamUpd.payload.registration_deadline);
+  assert.equal(teamUpd.payload.minimum_team_size, 3);
+  assert.equal(teamUpd.payload.maximum_team_size, 6);
+
+  const teamUpdBad = validateEventUpdatePayload({
+    registrationType: 'TEAM',
+    title: 'Updated Hackathon',
+    description: 'Updated hackathon description.',
+    venueName: 'Main Courtyard',
+    startsAt: '2027-03-01T09:00',
+    endsAt: '2027-03-02T18:00',
+    registrationDeadline: '2027-03-05T09:00',
+    capacityType: 'UNLIMITED',
+    minimumTeamSize: '5',
+    maximumTeamSize: '2',
+    registrationStatus: 'OPEN',
+  });
+  assert.equal(teamUpdBad.valid, false);
+  assert.ok(teamUpdBad.errors.length >= 2);
+
+  // Category edit with finite quota vs unlimited quota
+  const catLimited = validateCategoryPayload({ name: ' VIP ', quota: '50', isActive: true });
+  assert.equal(catLimited.valid, true);
+  assert.deepEqual(catLimited.payload, { name: 'VIP', quota: 50, is_active: true });
 });

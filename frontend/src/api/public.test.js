@@ -11,6 +11,7 @@ import {
   mapApiEventToClubEvent,
   mapApiEventToScheduleItem,
   mergeClubWithVisualMetadata,
+  resolveCanonicalClubVisualSlug,
 } from './public.js';
 
 function mockFetch(handler) {
@@ -174,4 +175,45 @@ test('mergeClubWithVisualMetadata preserves known club themes and handles unknow
   const fallback = buildFallbackClub('missing-slug');
   assert.equal(fallback.isUnknownClub, true);
   assert.deepEqual(fallback.events, []);
+});
+
+test('resolveCanonicalClubVisualSlug and mergeClubWithVisualMetadata support verified aliases', () => {
+  assert.equal(resolveCanonicalClubVisualSlug('origo'), 'toucan');
+  assert.equal(resolveCanonicalClubVisualSlug('ORIGO'), 'toucan');
+  assert.equal(resolveCanonicalClubVisualSlug('rasa'), 'flame');
+  assert.equal(resolveCanonicalClubVisualSlug('ldc'), 'ldc');
+  assert.equal(resolveCanonicalClubVisualSlug('nexus'), 'nexus');
+  assert.equal(resolveCanonicalClubVisualSlug('soai'), 'soai');
+  assert.equal(resolveCanonicalClubVisualSlug('bytecraft'), 'bytecraft');
+  assert.equal(resolveCanonicalClubVisualSlug('custom-club'), 'custom-club');
+
+  const origo = mergeClubWithVisualMetadata(
+    {
+      id: 'uuid-origo',
+      name: 'Origo Club',
+      slug: 'origo',
+      description: 'Live Origo description.',
+      logo_url: null,
+      status: 'ACTIVE',
+    },
+    []
+  );
+  assert.equal(origo.slug, 'origo');
+  assert.equal(origo.shortName, 'ORIGO');
+  assert.equal(origo.logo, '/assets/clubs/toucan.png');
+
+  const rasa = mergeClubWithVisualMetadata(
+    {
+      id: 'uuid-rasa',
+      name: 'Rasa Club',
+      slug: 'rasa',
+      description: 'Live RASA description.',
+      logo_url: null,
+      status: 'ACTIVE',
+    },
+    []
+  );
+  assert.equal(rasa.slug, 'rasa');
+  assert.equal(rasa.shortName, 'RASA');
+  assert.equal(rasa.logo, '/assets/clubs/flame.png');
 });

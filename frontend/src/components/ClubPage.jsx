@@ -258,48 +258,48 @@ export function ClubPage({ clubSlug, onBack, onSelectClub, onOpenLogin, onOpenPa
 
   const resolvedClub = getClubBySlug(clubSlug);
   const normalized = String(clubSlug || '').toLowerCase();
+  const bespokeClubProp = resolvedClub.isUnknownClub ? undefined : resolvedClub;
 
-  if (!resolvedClub.isUnknownClub) {
-    if (normalized === 'ldc') {
-      return (
-        <LdcClubPage
-          club={resolvedClub}
-          allClubs={clubs}
-          onBack={onBack}
-          onSelectClub={onSelectClub}
-        />
-      );
-    }
-    if (normalized === 'toucan' || normalized === 'origo') {
-      return (
-        <OrigoClubPage
-          club={resolvedClub}
-          allClubs={clubs}
-          onBack={onBack}
-          onSelectClub={onSelectClub}
-        />
-      );
-    }
-    if (normalized === 'nexus') {
-      return (
-        <NexusClubPage
-          club={resolvedClub}
-          allClubs={clubs}
-          onBack={onBack}
-          onSelectClub={onSelectClub}
-        />
-      );
-    }
-    if (normalized === 'flame' || normalized === 'rasa') {
-      return (
-        <RasaClubPage
-          club={resolvedClub}
-          allClubs={clubs}
-          onBack={onBack}
-          onSelectClub={onSelectClub}
-        />
-      );
-    }
+  // Always render authentic bespoke club pages even when missing from the live backend directory.
+  if (normalized === 'ldc') {
+    return (
+      <LdcClubPage
+        club={bespokeClubProp}
+        allClubs={clubs}
+        onBack={onBack}
+        onSelectClub={onSelectClub}
+      />
+    );
+  }
+  if (normalized === 'toucan' || normalized === 'origo') {
+    return (
+      <OrigoClubPage
+        club={bespokeClubProp}
+        allClubs={clubs}
+        onBack={onBack}
+        onSelectClub={onSelectClub}
+      />
+    );
+  }
+  if (normalized === 'nexus') {
+    return (
+      <NexusClubPage
+        club={bespokeClubProp}
+        allClubs={clubs}
+        onBack={onBack}
+        onSelectClub={onSelectClub}
+      />
+    );
+  }
+  if (normalized === 'flame' || normalized === 'rasa') {
+    return (
+      <RasaClubPage
+        club={bespokeClubProp}
+        allClubs={clubs}
+        onBack={onBack}
+        onSelectClub={onSelectClub}
+      />
+    );
   }
 
   // Newly created clubs without a bespoke template or legacy showcase theme render the minimal white page.

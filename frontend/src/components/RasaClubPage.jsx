@@ -111,7 +111,11 @@ function DeterministicQrSvg({ seed, fg = '#160C08', bg = '#ffffff', size = 104 }
 export function RasaClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
   const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
   const club = useMemo(
-    () => propClub || clubList.find((c) => c.slug === 'flame') || clubList[0],
+    () =>
+      propClub ||
+      clubList.find((c) => c.slug === 'flame' || c.slug === 'rasa') ||
+      CLUBS.find((c) => c.slug === 'flame') ||
+      CLUBS[0],
     [propClub, clubList]
   );
   const pageRef = useRef(null);
@@ -318,7 +322,7 @@ export function RasaClubPage({ club: propClub, allClubs, onBack, onSelectClub })
               key={c.slug}
               type="button"
               onClick={() => onSelectClub(c.slug)}
-              className={`rasa-chip ${c.slug === 'flame' ? 'is-active' : ''}`}
+              className={`rasa-chip ${c.slug === 'flame' || c.slug === 'rasa' ? 'is-active' : ''}`}
             >
               <img src={c.logo} alt="" style={{ width: 18, height: 18, objectFit: 'contain' }} />
               {c.shortName}

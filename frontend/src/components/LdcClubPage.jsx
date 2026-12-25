@@ -209,7 +209,11 @@ function DeterministicQrSvg({ seed, fg = '#0F2B3A', bg = '#ffffff', size = 104 }
 export function LdcClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
   const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
   const club = useMemo(
-    () => propClub || clubList.find((c) => c.slug === 'ldc') || clubList[0],
+    () =>
+      propClub ||
+      clubList.find((c) => c.slug === 'ldc') ||
+      CLUBS.find((c) => c.slug === 'ldc') ||
+      CLUBS[0],
     [propClub, clubList]
   );
 

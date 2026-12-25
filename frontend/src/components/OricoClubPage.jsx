@@ -172,7 +172,11 @@ function DeterministicQrSvg({ seed, fg = '#242F12', bg = '#ffffff', size = 104 }
 export function OrigoClubPage({ club: propClub, allClubs, onBack, onSelectClub }) {
   const clubList = allClubs && allClubs.length > 0 ? allClubs : CLUBS;
   const club = useMemo(
-    () => propClub || clubList.find((c) => c.slug === 'toucan') || clubList[0],
+    () =>
+      propClub ||
+      clubList.find((c) => c.slug === 'toucan' || c.slug === 'origo') ||
+      CLUBS.find((c) => c.slug === 'toucan') ||
+      CLUBS[0],
     [propClub, clubList]
   );
   const pageRef = useRef(null);
@@ -310,7 +314,7 @@ export function OrigoClubPage({ club: propClub, allClubs, onBack, onSelectClub }
               key={c.slug}
               type="button"
               onClick={() => onSelectClub(c.slug)}
-              className={`origo-chip ${c.slug === 'toucan' ? 'is-active' : ''}`}
+              className={`origo-chip ${c.slug === 'toucan' || c.slug === 'origo' ? 'is-active' : ''}`}
             >
               <img src={c.logo} alt="" style={{ width: 18, height: 18, objectFit: 'contain' }} />
               {c.shortName}

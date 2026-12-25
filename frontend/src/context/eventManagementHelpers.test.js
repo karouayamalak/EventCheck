@@ -6,6 +6,8 @@ import {
   canCancelEvent,
   canPublishEvent,
   fromDateTimeLocalValue,
+  getPublishConfirmText,
+  getPublishNoticeMessage,
   toDateTimeLocalValue,
   validateCategoryPayload,
   validateEventCreatePayload,
@@ -156,4 +158,23 @@ test('validateEventUpdatePayload omits immutable registration_type and validateC
   const catLimited = validateCategoryPayload({ name: ' VIP ', quota: '50', isActive: true });
   assert.equal(catLimited.valid, true);
   assert.deepEqual(catLimited.payload, { name: 'VIP', quota: 50, is_active: true });
+});
+
+test('publish confirmation and notice messages distinguish open vs closed registration', () => {
+  assert.equal(
+    getPublishConfirmText('Demo Day', true),
+    'Publish "Demo Day" and open registration immediately?'
+  );
+  assert.equal(
+    getPublishConfirmText('Demo Day', false),
+    'Publish "Demo Day" with registration closed? You can open registration later by editing the event.'
+  );
+  assert.equal(
+    getPublishNoticeMessage('Demo Day', true),
+    'Event "Demo Day" published and open for registration.'
+  );
+  assert.equal(
+    getPublishNoticeMessage('Demo Day', false),
+    'Event "Demo Day" published with registration closed.'
+  );
 });

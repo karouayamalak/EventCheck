@@ -29,6 +29,70 @@ export function normalizeClubSlug(raw = '') {
 }
 
 /**
+ * Validate an optional club logo URL.
+ * Empty values are allowed (normalized to null). Non-empty values must be valid
+ * HTTP or HTTPS URLs within the backend 500-character limit.
+ */
+export function validateClubLogoUrl(raw = '') {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) {
+    return { valid: true, normalized: null, error: null };
+  }
+  if (cleaned.length > 500) {
+    return {
+      valid: false,
+      normalized: null,
+      error: 'Logo URL must be at most 500 characters.',
+    };
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return {
+        valid: false,
+        normalized: null,
+        error: 'Logo URL must start with http:// or https://.',
+      };
+    }
+    if (!parsed.hostname) {
+      return {
+        valid: false,
+        normalized: null,
+        error: 'Enter a valid HTTP or HTTPS logo URL.',
+      };
+    }
+    return { valid: true, normalized: cleaned, error: null };
+  } catch {
+    return {
+      valid: false,
+      normalized: null,
+      error: 'Enter a valid HTTP or HTTPS logo URL.',
+    };
+  }
+}
+
+/**
+ * Determine the safe preview state for a club logo URL input.
+ */
+export function getLogoPreviewState({ logoUrl = '', loadFailed = false } = {}) {
+  const check = validateClubLogoUrl(logoUrl);
+  if (!check.normalized && check.valid) {
+    return { status: 'empty', url: null, message: 'No logo URL provided (optional).' };
+  }
+  if (!check.valid) {
+    return { status: 'invalid', url: null, message: check.error };
+  }
+  if (loadFailed) {
+    return {
+      status: 'error',
+      url: check.normalized,
+      message: 'Preview unavailable — image could not be loaded from this URL.',
+    };
+  }
+  return { status: 'ready', url: check.normalized, message: null };
+}
+
+/**
  * Validate and build a ClubCreateRequest payload matching backend/app/schemas/club.py.
  */
 export function validateClubCreatePayload({
@@ -42,7 +106,6 @@ export function validateClubCreatePayload({
   const cleanedName = String(name || '').trim();
   const cleanedSlug = String(slug || '').trim().toLowerCase();
   const cleanedDesc = String(description || '').trim();
-  const cleanedLogo = String(logoUrl || '').trim();
   const cleanedStatus = CLUB_STATUS_VALUES.includes(status) ? status : '';
 
   if (cleanedName.length < 2) {
@@ -65,8 +128,9 @@ export function validateClubCreatePayload({
     errors.push('Description must be at most 5000 characters.');
   }
 
-  if (cleanedLogo.length > 500) {
-    errors.push('Logo URL must be at most 500 characters.');
+  const logoCheck = validateClubLogoUrl(logoUrl);
+  if (!logoCheck.valid) {
+    errors.push(logoCheck.error);
   }
 
   if (!cleanedStatus) {
@@ -83,7 +147,7 @@ export function validateClubCreatePayload({
       name: cleanedName,
       slug: cleanedSlug,
       description: cleanedDesc,
-      logo_url: cleanedLogo || null,
+      logo_url: logoCheck.normalized,
       status: cleanedStatus,
     },
     errors: [],
@@ -101,7 +165,6 @@ export function validateClubUpdatePayload({
   const errors = [];
   const cleanedName = String(name || '').trim();
   const cleanedDesc = String(description || '').trim();
-  const cleanedLogo = String(logoUrl || '').trim();
 
   if (cleanedName.length < 2) {
     errors.push('Club name must be at least 2 characters.');
@@ -115,8 +178,9 @@ export function validateClubUpdatePayload({
     errors.push('Description must be at most 5000 characters.');
   }
 
-  if (cleanedLogo.length > 500) {
-    errors.push('Logo URL must be at most 500 characters.');
+  const logoCheck = validateClubLogoUrl(logoUrl);
+  if (!logoCheck.valid) {
+    errors.push(logoCheck.error);
   }
 
   if (errors.length > 0) {
@@ -128,7 +192,7 @@ export function validateClubUpdatePayload({
     payload: {
       name: cleanedName,
       description: cleanedDesc,
-      logo_url: cleanedLogo || null,
+      logo_url: logoCheck.normalized,
     },
     errors: [],
   };

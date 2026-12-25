@@ -336,19 +336,27 @@ button:hover>.scrl .scrl-inner,
   position: relative;
   flex: none;
   width: 100%;
-  overflow: hidden;
-  min-width: 180px;
+  overflow: visible;
+  min-width: 76px;
   display: flex;
   align-items: center;
-  aspect-ratio: 160 / 100;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
   pointer-events: none;
-  will-change: width;
+  will-change: width, transform;
 }
 
-.topbar-logo-back,
-.topbar-logo-front {
+.topbar-logo-back {
   aspect-ratio: 1115 / 428;
   width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.topbar-logo-front {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  max-height: 100%;
   overflow: hidden;
   position: relative;
 }
@@ -368,11 +376,11 @@ button:hover>.scrl .scrl-inner,
 }
 
 .clip-header .topbar-logo-back {
-  opacity: 1;
+  opacity: 0;
 }
 
 .clip-header .topbar-logo-front {
-  opacity: 0;
+  opacity: 1;
 }
 
 .mobile-menu-btn {
@@ -1843,15 +1851,15 @@ button:hover>.scrl .scrl-inner,
   }
 
   .topbar-logo {
-    max-width: 112px;
+    max-width: 64px;
     height: 48px;
     align-items: center;
     justify-content: flex-start;
   }
 
   .topbar-logo-inner {
-    min-width: 112px;
-    aspect-ratio: 1115 / 428;
+    min-width: 48px;
+    aspect-ratio: 1 / 1;
   }
 
   .mobile-menu-btn {

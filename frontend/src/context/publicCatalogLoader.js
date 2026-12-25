@@ -26,6 +26,8 @@ export async function loadPublicCatalog(deps = {}) {
 
     const eventsByClubId = new Map();
     for (const ev of apiEvents) {
+      const isSchool = ev.scope === 'SCHOOL' || ev.club_id == null;
+      if (isSchool) continue;
       const mapped = mapApiEventToClubEvent(ev, nowMs);
       const list = eventsByClubId.get(ev.club_id) || [];
       list.push(mapped);
@@ -46,9 +48,14 @@ export async function loadPublicCatalog(deps = {}) {
     const isFallbackEvents = apiEvents.length === 0;
     const scheduleEvents = isFallbackEvents
       ? staticEvents
-      : apiEvents.map((ev) =>
-          mapApiEventToScheduleItem(ev, clubSlugById.get(ev.club_id) || 'unknown', nowMs)
-        );
+      : apiEvents.map((ev) => {
+          const isSchool = ev.scope === 'SCHOOL' || ev.club_id == null;
+          return mapApiEventToScheduleItem(
+            ev,
+            isSchool ? 'estin' : clubSlugById.get(ev.club_id) || 'unknown',
+            nowMs
+          );
+        });
 
     return {
       status: 'ready',

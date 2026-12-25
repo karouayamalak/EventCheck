@@ -44,6 +44,9 @@ const NotificationsPage = lazy(() =>
 const ClubManagementPage = lazy(() =>
   import('./components/ClubManagementPage').then((m) => ({ default: m.ClubManagementPage }))
 );
+const ClubPlatformPage = lazy(() =>
+  import('./components/ClubPlatformPage').then((m) => ({ default: m.ClubPlatformPage }))
+);
 const EventManagementPage = lazy(() =>
   import('./components/EventManagementPage').then((m) => ({ default: m.EventManagementPage }))
 );
@@ -156,17 +159,24 @@ export function App() {
     const mm = gsap.matchMedia();
 
     mm.add('(min-width: 1024px)', () => {
-      const getLogoMax = () => Math.min(window.innerWidth * 0.96, window.innerHeight * 1.6);
+      const getLogoMax = () => Math.min(window.innerWidth * 0.72, window.innerHeight * 0.82);
+      const getLogoCenterY = () => {
+        const rect = logoZoomRef.current?.parentElement?.getBoundingClientRect();
+        const parentTop = rect?.top ?? 0;
+        return Math.max(0, (window.innerHeight - getLogoMax()) / 2 - parentTop);
+      };
 
       gsap.fromTo(
         logoZoomRef.current,
         {
           width: () => getLogoMax(),
           x: 0,
+          y: () => getLogoCenterY(),
         },
         {
-          width: 180,
+          width: 76,
           x: 0,
+          y: 0,
           ease: 'none',
           scrollTrigger: {
             trigger: document.documentElement,
@@ -251,11 +261,17 @@ export function App() {
     });
 
     mm.add('(max-width: 1023.98px)', () => {
-      const getMobLogoWidth = () => Math.min(window.innerWidth - 32, 360);
+      const getMobLogoWidth = () =>
+        Math.min(window.innerWidth * 0.94, window.innerHeight * 0.82);
       const getMobCenterX = () => {
-        const parentLeft =
-          logoZoomRef.current?.parentElement?.getBoundingClientRect().left ?? 16;
+        const rect = logoZoomRef.current?.parentElement?.getBoundingClientRect();
+        const parentLeft = rect?.left ?? 16;
         return (window.innerWidth - getMobLogoWidth()) / 2 - parentLeft;
+      };
+      const getMobCenterY = () => {
+        const rect = logoZoomRef.current?.parentElement?.getBoundingClientRect();
+        const parentCenterY = rect ? rect.top + rect.height / 2 : 34;
+        return window.innerHeight / 2 - parentCenterY;
       };
 
       gsap.fromTo(
@@ -263,10 +279,10 @@ export function App() {
         {
           width: () => getMobLogoWidth(),
           x: () => getMobCenterX(),
-          y: () => '28vh',
+          y: () => getMobCenterY(),
         },
         {
-          width: 112,
+          width: 48,
           x: 0,
           y: 0,
           ease: 'none',
@@ -623,6 +639,25 @@ export function App() {
       >
         <RouteChunkBoundary label="Loading club management..." onBackHome={backToLanding}>
           <ClubManagementPage
+            onBackHome={backToLanding}
+            onOpenClub={openClubPage}
+            onNavigateHash={navigateToHash}
+          />
+        </RouteChunkBoundary>
+        {bottomNav}
+      </ProtectedView>
+    );
+  }
+
+  if (route.view === 'club-studio') {
+    return (
+      <ProtectedView
+        returnHash="#club-studio"
+        onRequireAuth={navigateToHash}
+        onBackHome={backToLanding}
+      >
+        <RouteChunkBoundary label="Loading club website studio..." onBackHome={backToLanding}>
+          <ClubPlatformPage
             onBackHome={backToLanding}
             onOpenClub={openClubPage}
             onNavigateHash={navigateToHash}

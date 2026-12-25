@@ -113,7 +113,9 @@ export function mapApiEventToClubEvent(apiEvent, nowMs = Date.now()) {
 
   return {
     id: apiEvent.id,
-    clubId: apiEvent.club_id,
+    scope: apiEvent.scope || (apiEvent.club_id ? 'CLUB' : 'SCHOOL'),
+    clubId: apiEvent.club_id ?? null,
+    isSchoolEvent: (apiEvent.scope || (apiEvent.club_id ? 'CLUB' : 'SCHOOL')) === 'SCHOOL',
     status: deriveEventDisplayStatus(apiEvent, nowMs),
     backendStatus: apiEvent.status,
     title: apiEvent.title,
@@ -143,15 +145,22 @@ export function mapApiEventToClubEvent(apiEvent, nowMs = Date.now()) {
  */
 export function mapApiEventToScheduleItem(apiEvent, clubSlug, nowMs = Date.now()) {
   const isTeam = apiEvent.registration_type === 'TEAM';
-  const modeParts = [isTeam ? 'TEAM · CLUB APPROVAL' : 'INDIVIDUAL · FREE PASS'];
+  const isSchoolEvent = (apiEvent.scope || (apiEvent.club_id ? 'CLUB' : 'SCHOOL')) === 'SCHOOL';
+  const modeParts = [
+    isSchoolEvent ? 'ESTIN OFFICIAL' : null,
+    isTeam ? (isSchoolEvent ? 'TEAM · ADMIN APPROVAL' : 'TEAM · CLUB APPROVAL') : 'INDIVIDUAL · FREE PASS',
+  ].filter(Boolean);
   if (apiEvent.is_outdoor) {
     modeParts.push('OUTDOOR');
   }
 
   return {
     id: apiEvent.id,
-    clubId: apiEvent.club_id,
-    clubSlug: clubSlug || 'unknown',
+    scope: isSchoolEvent ? 'SCHOOL' : 'CLUB',
+    isSchoolEvent,
+    clubId: apiEvent.club_id ?? null,
+    clubSlug: isSchoolEvent ? 'estin' : clubSlug || 'unknown',
+    organizerLabel: isSchoolEvent ? 'ESTIN Official' : undefined,
     date: formatEventDate(apiEvent.starts_at),
     time: apiEvent.starts_at ? TIME_FMT.format(new Date(apiEvent.starts_at)) : 'TBA',
     title: apiEvent.title,

@@ -16,6 +16,13 @@ class ClubRole(StrEnum):
     MEMBER = "MEMBER"
 
 
+class EventScope(StrEnum):
+    """Ownership scope of an event: official school-wide or club-hosted."""
+
+    SCHOOL = "SCHOOL"
+    CLUB = "CLUB"
+
+
 class EventStatus(StrEnum):
     """Publication lifecycle status of an event."""
 

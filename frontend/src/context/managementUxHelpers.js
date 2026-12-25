@@ -7,6 +7,9 @@ export function getEventConfirmDialogLabel(type, eventTitle = 'this event') {
   if (type === 'publish') {
     return `Confirm publishing ${title}`;
   }
+  if (type === 'unpublish') {
+    return `Confirm unpublishing ${title}`;
+  }
   if (type === 'cancel') {
     return `Confirm cancelling ${title}`;
   }
@@ -17,6 +20,9 @@ export function getEventLifecycleBusyLabel(busyKey, type, eventId) {
   const expectedKey = `${type}-${eventId}`;
   if (type === 'publish') {
     return busyKey === expectedKey ? 'Publishing...' : 'Confirm Publish';
+  }
+  if (type === 'unpublish') {
+    return busyKey === expectedKey ? 'Unpublishing...' : 'Confirm Unpublish';
   }
   if (type === 'cancel') {
     return busyKey === expectedKey ? 'Cancelling...' : 'Confirm Cancel';

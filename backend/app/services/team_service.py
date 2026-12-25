@@ -170,7 +170,7 @@ class TeamService:
             event = self.team_repository.get_event_by_id(db, team.event_id)
             if event is None:
                 raise TeamNotFoundError("Event not found.")
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -666,11 +666,11 @@ class TeamService:
                 event_id=event.id,
                 team_id=team.id,
             )
-            manager_ids = (
-                self.notification_service.notification_repository.list_active_club_manager_user_ids(
-                    db, event.club_id
-                )
-            )
+            notification_repo = self.notification_service.notification_repository
+            if event.club_id is not None:
+                manager_ids = notification_repo.list_active_club_manager_user_ids(db, event.club_id)
+            else:
+                manager_ids = notification_repo.list_active_university_admin_user_ids(db)
             self.notification_service.enqueue_notification_outbox(
                 db,
                 event_id=event.id,
@@ -706,7 +706,7 @@ class TeamService:
         if event is None:
             raise TeamNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -760,7 +760,7 @@ class TeamService:
             if team is None:
                 raise TeamNotFoundError("Team not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -844,7 +844,7 @@ class TeamService:
 
             members = self.team_repository.list_members_by_team_for_update(db, team.id)
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,

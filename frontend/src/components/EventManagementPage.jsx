@@ -1,21 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   Calendar,
   Edit3,
+  MapPin,
   Plus,
   RefreshCw,
   Rocket,
   ShieldAlert,
   Ticket,
+  Trash2,
 } from 'lucide-react';
 import { listClubs, listMyManagedClubs } from '../api/clubs';
+import { listEventLocations, replaceEventLocations } from '../api/clubPlatform';
+import {
+  reorderItems,
+  validateEventLocationsPayload,
+} from '../context/clubPlatformHelpers';
 import {
   cancelEvent,
   createEvent,
   createEventCategory,
+  createSchoolEvent,
   listEvents,
   publishEvent,
+  unpublishEvent,
   updateEvent,
   updateEventCategory,
 } from '../api/events';
@@ -28,6 +39,9 @@ import {
   canAccessEventManagement,
   canCancelEvent,
   canPublishEvent,
+  canUnpublishEvent,
+  getEventOrganizerLabel,
+  getEventScope,
   getPublishConfirmText,
   getPublishNoticeMessage,
   toDateTimeLocalValue,
@@ -50,6 +64,7 @@ import { StatusBadge } from './StatusBadge';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
 const EMPTY_CREATE_DRAFT = {
+  scope: 'CLUB',
   clubId: '',
   title: '',
   description: '',
@@ -70,6 +85,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
   const authorized = canAccessEventManagement({ isUniversityAdmin, isClubManager });
 
   const [clubs, setClubs] = useState([]);
+  const [scopeFilter, setScopeFilter] = useState('');
   const [clubFilter, setClubFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [events, setEvents] = useState([]);
@@ -98,6 +114,12 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
   const [catErrors, setCatErrors] = useState([]);
   const [editingCat, setEditingCat] = useState(null); // { eventId, catId, name, quota, isActive }
   const [editCatErrors, setEditCatErrors] = useState([]);
+
+  // Multiple ordered locations panel (M15-C)
+  const [locationsEventId, setLocationsEventId] = useState(null);
+  const [locationsDraft, setLocationsDraft] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(false);
+  const [locationsErrors, setLocationsErrors] = useState([]);
 
   const guardRef = useRef(createRequestGuard());
 
@@ -144,6 +166,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
         token,
         isUniversityAdmin,
         clubFilter,
+        scopeFilter,
         statusFilter,
         listEventsFn: listEvents,
         listMyManagedClubsFn: listMyManagedClubs,
@@ -162,7 +185,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
         setLoading(false);
       }
     }
-  }, [authorized, token, isUniversityAdmin, clubFilter, statusFilter, handleApiError]);
+  }, [authorized, token, isUniversityAdmin, clubFilter, scopeFilter, statusFilter, handleApiError]);
 
   useEffect(() => {
     const guard = guardRef.current;
@@ -184,7 +207,8 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
     setError(null);
     setNotice(null);
 
-    const res = validateEventCreatePayload(createDraft);
+    const effectiveScope = isUniversityAdmin && createDraft.scope === 'SCHOOL' ? 'SCHOOL' : 'CLUB';
+    const res = validateEventCreatePayload({ ...createDraft, scope: effectiveScope });
     if (!res.valid) {
       setCreateErrors(res.errors);
       return;
@@ -192,10 +216,21 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
     setCreateErrors([]);
     setBusyKey('create-event');
     try {
-      const created = await createEvent(token, createDraft.clubId, res.payload);
-      setNotice(`Event "${created.title}" created as DRAFT.`);
+      const created =
+        effectiveScope === 'SCHOOL'
+          ? await createSchoolEvent(token, res.payload)
+          : await createEvent(token, createDraft.clubId, res.payload);
+      setNotice(
+        effectiveScope === 'SCHOOL'
+          ? `Official ESTIN event "${created.title}" created as DRAFT.`
+          : `Event "${created.title}" created as DRAFT.`
+      );
       setCreateOpen(false);
-      setCreateDraft({ ...EMPTY_CREATE_DRAFT, clubId: activeClubs[0]?.id || '' });
+      setCreateDraft({
+        ...EMPTY_CREATE_DRAFT,
+        scope: isUniversityAdmin ? effectiveScope : 'CLUB',
+        clubId: activeClubs[0]?.id || '',
+      });
       await loadData();
     } catch (err) {
       handleApiError(err, 'Unable to create event.');
@@ -264,6 +299,11 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
           openRegistration: Boolean(openRegistration),
         });
         setNotice(getPublishNoticeMessage(pub.title, Boolean(openRegistration)));
+      } else if (type === 'unpublish') {
+        const unpub = await unpublishEvent(token, event.id);
+        setNotice(
+          `Event "${unpub.title}" unpublished back to DRAFT. New registrations are closed and existing QR tickets remain preserved.`
+        );
       } else {
         const cancelled = await cancelEvent(token, event.id);
         setNotice(`Event "${cancelled.title}" cancelled and registration closed.`);
@@ -342,6 +382,47 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
       await loadData();
     } catch (err) {
       handleApiError(err, 'Unable to update ticket category.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleLocations = async (eventId) => {
+    setLocationsErrors([]);
+    if (locationsEventId === eventId) {
+      setLocationsEventId(null);
+      setLocationsDraft([]);
+      return;
+    }
+    setLocationsEventId(eventId);
+    setLocationsLoading(true);
+    try {
+      const rows = await listEventLocations(eventId, { token });
+      setLocationsDraft(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      handleApiError(err, 'Unable to load event locations.');
+    } finally {
+      setLocationsLoading(false);
+    }
+  };
+
+  const handleSaveLocations = async (eventId) => {
+    if (!token || busyKey) return;
+    setError(null);
+    setNotice(null);
+    const check = validateEventLocationsPayload(locationsDraft);
+    if (!check.valid) {
+      setLocationsErrors(check.errors);
+      return;
+    }
+    setLocationsErrors([]);
+    setBusyKey(`save-locs-${eventId}`);
+    try {
+      const saved = await replaceEventLocations(token, eventId, check.locations);
+      setLocationsDraft(Array.isArray(saved) ? saved : []);
+      setNotice(`Saved ${check.locations.length} event location${check.locations.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      handleApiError(err, 'Unable to save event locations.');
     } finally {
       setBusyKey(null);
     }
@@ -438,6 +519,26 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                 </select>
               </label>
 
+              {isUniversityAdmin && (
+                <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700 }}>
+                  <span>Filter by Scope</span>
+                  <select
+                    value={scopeFilter}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setScopeFilter(next);
+                      if (next === 'SCHOOL') setClubFilter('');
+                    }}
+                    disabled={loading}
+                    className="ec-select"
+                  >
+                    <option value="">All Scopes</option>
+                    <option value="SCHOOL">School (ESTIN Official)</option>
+                    <option value="CLUB">Club Events</option>
+                  </select>
+                </label>
+              )}
+
               <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700 }}>
                 <span>Filter by Status</span>
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} disabled={loading} className="ec-select">
@@ -449,7 +550,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
               </label>
             </div>
 
-            {activeClubs.length > 0 && (
+            {(isUniversityAdmin || activeClubs.length > 0) && (
               <button
                 type="button"
                 onClick={() => {
@@ -484,14 +585,35 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
             <h2 className="title" style={{ fontSize: 28 }}>Create Draft Event</h2>
             <form onSubmit={handleCreateSubmit} noValidate style={{ display: 'grid', gap: 12 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
-                  <span>Active Club *</span>
-                  <select value={createDraft.clubId} onChange={(e) => setCreateDraft((p) => ({ ...p, clubId: e.target.value }))} className="ec-select">
-                    {activeClubs.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </label>
+                {isUniversityAdmin && (
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                    <span>Event Ownership *</span>
+                    <select
+                      value={createDraft.scope}
+                      onChange={(e) =>
+                        setCreateDraft((p) => ({
+                          ...p,
+                          scope: e.target.value,
+                          clubId: e.target.value === 'SCHOOL' ? '' : p.clubId || activeClubs[0]?.id || '',
+                        }))
+                      }
+                      className="ec-select"
+                    >
+                      <option value="CLUB">Club Event</option>
+                      <option value="SCHOOL">Official ESTIN School Event</option>
+                    </select>
+                  </label>
+                )}
+                {(!isUniversityAdmin || createDraft.scope !== 'SCHOOL') && (
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                    <span>Active Club *</span>
+                    <select value={createDraft.clubId} onChange={(e) => setCreateDraft((p) => ({ ...p, clubId: e.target.value }))} className="ec-select">
+                      {activeClubs.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
                   <span>Title *</span>
                   <input type="text" value={createDraft.title} onChange={(e) => setCreateDraft((p) => ({ ...p, title: e.target.value }))} className="ec-input" />
@@ -585,7 +707,8 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
             </div>
           ) : (
             events.map((ev) => {
-              const club = clubById.get(ev.club_id);
+              const isSchoolEvent = getEventScope(ev) === 'SCHOOL';
+              const organizerLabel = getEventOrganizerLabel(ev, clubById);
               const cats = Array.isArray(ev.categories) ? ev.categories : [];
               const showCats = categoriesEventId === ev.id;
               const isEditing = editingEvent?.id === ev.id;
@@ -601,11 +724,14 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                         <h2 className="title" style={{ fontSize: 26 }}>{ev.title}</h2>
                         <StatusBadge status={ev.status} />
+                        {isSchoolEvent && (
+                          <span className="account-badge account-badge--primary">ESTIN Official</span>
+                        )}
                         <span className="account-badge">{ev.registration_type}</span>
                         <span className="account-badge">{ev.registration_status}</span>
                       </div>
                       <div style={{ fontSize: 12, opacity: 0.76 }}>
-                        {club ? `${club.name} · ` : ''}{ev.venue_name} · {ev.starts_at ? new Date(ev.starts_at).toLocaleString() : '—'}
+                        {organizerLabel} · {ev.venue_name} · {ev.starts_at ? new Date(ev.starts_at).toLocaleString() : '—'}
                       </div>
                       <div style={{ fontSize: 12, opacity: 0.76 }}>
                         Capacity: {ev.capacity_type === 'UNLIMITED' ? 'Unlimited' : `${ev.reserved_seats}/${ev.capacity}`} · Categories: {cats.length}
@@ -615,6 +741,13 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       <button type="button" onClick={() => openEditEvent(ev)} className="ec-btn-sm">
                         <Edit3 size={13} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLocations(ev.id)}
+                        className="ec-btn-sm"
+                      >
+                        <MapPin size={13} /> {locationsEventId === ev.id ? 'Hide Locations' : 'Locations'}
                       </button>
                       <button
                         type="button"
@@ -638,6 +771,17 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                           style={{ borderColor: '#135c31', color: '#135c31' }}
                         >
                           <Rocket size={13} /> Publish
+                        </button>
+                      )}
+                      {canUnpublishEvent(ev) && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyKey)}
+                          onClick={() => setConfirmAction({ type: 'unpublish', event: ev })}
+                          className="ec-btn-sm"
+                          style={{ borderColor: '#735100', color: '#735100' }}
+                        >
+                          Unpublish
                         </button>
                       )}
                       {canCancelEvent(ev) && (
@@ -692,7 +836,9 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                       <span>
                         {pending.type === 'publish'
                           ? getPublishConfirmText(ev.title, Boolean(pending.openRegistration))
-                          : `Cancel "${ev.title}" and close registration? This cannot be undone.`}
+                          : pending.type === 'unpublish'
+                            ? `Unpublish "${ev.title}" back to DRAFT and close new registrations? Existing reservations, QR tickets, and attendance records will remain intact.`
+                            : `Cancel "${ev.title}" and close registration? This cannot be undone.`}
                       </span>
                       {pending.type === 'publish' && (
                         <div
@@ -828,6 +974,69 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                         <button type="button" onClick={() => { setEditingEvent(null); setEditDraft(null); }} className="ec-btn-sm">Cancel</button>
                       </div>
                     </form>
+                  )}
+
+                  {locationsEventId === ev.id && (
+                    <section aria-label={`Locations for ${ev.title}`} style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 10, backgroundColor: '#f8f9ff', border: '1px solid var(--c9)' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 13 }}>Event Locations ({locationsDraft.length})</strong>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLocationsDraft((prev) => [
+                                ...prev,
+                                { name: '', address: '', map_url: '', latitude: '', longitude: '', display_order: prev.length },
+                              ])
+                            }
+                            className="ec-btn-sm"
+                          >
+                            <Plus size={13} /> Add Location
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyKey) || locationsLoading}
+                            onClick={() => handleSaveLocations(ev.id)}
+                            className="ec-btn-sm"
+                            style={{ backgroundColor: '#304ffe', borderColor: '#304ffe', color: '#ffffff' }}
+                          >
+                            {busyKey === `save-locs-${ev.id}` ? 'Saving...' : 'Save Locations'}
+                          </button>
+                        </div>
+                      </div>
+                      {locationsLoading ? (
+                        <p style={{ fontSize: 13, opacity: 0.78 }}>Loading locations...</p>
+                      ) : locationsDraft.length === 0 ? (
+                        <p style={{ fontSize: 13, opacity: 0.78 }}>
+                          No extra locations configured. Add physical rooms or online meeting links here.
+                        </p>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {locationsDraft.map((loc, idx) => (
+                            <div key={loc.id || idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#ffffff', border: '1px solid var(--c9)', display: 'grid', gap: 8 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 12, fontWeight: 700 }}>Location #{idx + 1}</span>
+                                <div style={{ display: 'flex', gap: 4 }}>
+                                  <button type="button" aria-label="Move location up" disabled={idx === 0} onClick={() => setLocationsDraft((p) => reorderItems(p, idx, idx - 1))} className="ec-btn-sm"><ArrowUp size={12} /></button>
+                                  <button type="button" aria-label="Move location down" disabled={idx === locationsDraft.length - 1} onClick={() => setLocationsDraft((p) => reorderItems(p, idx, idx + 1))} className="ec-btn-sm"><ArrowDown size={12} /></button>
+                                  <button type="button" aria-label="Remove location" onClick={() => setLocationsDraft((p) => p.filter((_, i) => i !== idx))} className="ec-btn-sm" style={{ borderColor: '#9c231b', color: '#9c231b' }}><Trash2 size={12} /></button>
+                                </div>
+                              </div>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+                                <input type="text" placeholder="Location name *" value={loc.name || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)))} className="ec-input" />
+                                <input type="text" placeholder="Address / room / description" value={loc.address || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, address: e.target.value } : item)))} className="ec-input" />
+                                <input type="url" placeholder="Map or online URL (optional)" value={loc.map_url || ''} onChange={(e) => setLocationsDraft((p) => p.map((item, i) => (i === idx ? { ...item, map_url: e.target.value } : item)))} className="ec-input" />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {locationsErrors.length > 0 && (
+                        <div className="ec-banner ec-banner--error" role="alert">
+                          <ul style={{ paddingLeft: 18, listStyle: 'disc' }}>{locationsErrors.map((m) => <li key={m}>{m}</li>)}</ul>
+                        </div>
+                      )}
+                    </section>
                   )}
 
                   {showCats && (

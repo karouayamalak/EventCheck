@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models.enums import (
     CapacityType,
+    EventScope,
     EventStatus,
     RegistrationStatus,
     RegistrationType,
@@ -165,7 +166,8 @@ class EventResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    club_id: uuid.UUID
+    scope: EventScope = EventScope.CLUB
+    club_id: uuid.UUID | None
     created_by_id: uuid.UUID
     title: str
     description: str

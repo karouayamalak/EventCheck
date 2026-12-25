@@ -860,26 +860,32 @@
   border-color: #0f2b3a;
 }
 
-/* Responsive Mobile Reflow */
+/* Responsive Mobile Reflow — preserves winding left-to-right road animation */
 @media (max-width: 860px) {
   .ldc-road-stage {
-    min-height: 1580px;
+    min-height: 1760px;
+    overflow: hidden;
   }
 
   .ldc-stops-layer {
-    gap: 44px;
-    padding: 36px 0 64px 52px;
+    gap: 52px;
+    padding: 56px 14px 72px;
   }
 
   .ldc-stop-row {
     grid-template-columns: 1fr;
   }
 
-  .ldc-stop-row.is-left .ldc-stop-card,
+  .ldc-stop-row.is-left .ldc-stop-card {
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: min(92%, 390px);
+  }
+
   .ldc-stop-row.is-right .ldc-stop-card {
     grid-column: 1 / -1;
-    justify-self: stretch;
-    max-width: 100%;
+    justify-self: end;
+    max-width: min(92%, 390px);
   }
 
   .ldc-bus-actor {

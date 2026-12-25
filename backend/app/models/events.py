@@ -28,6 +28,7 @@ from app.db.base import Base
 from app.models.enums import (
     CapacityType,
     EventPersonRole,
+    EventScope,
     EventStatus,
     PermissionCode,
     RegistrationStatus,
@@ -54,15 +55,26 @@ class Event(Base):
             "AND minimum_team_size >= 1 AND maximum_team_size >= minimum_team_size)",
             name="team_size_bounds",
         ),
+        CheckConstraint(
+            "(scope = 'CLUB' AND club_id IS NOT NULL) OR " "(scope = 'SCHOOL' AND club_id IS NULL)",
+            name="event_scope_club_consistency",
+        ),
         Index("ix_events_club_id_status", "club_id", "status"),
+        Index("ix_events_scope_status", "scope", "status"),
         Index("ix_events_starts_at", "starts_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    club_id: Mapped[uuid.UUID] = mapped_column(
+    scope: Mapped[EventScope] = mapped_column(
+        Enum(EventScope, name="event_scope"),
+        default=EventScope.CLUB,
+        server_default="CLUB",
+        nullable=False,
+    )
+    club_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("clubs.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
     created_by_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

@@ -9,13 +9,24 @@ export function createEvent(token, clubId, payload) {
 }
 
 /**
- * List events with optional management filters (`club_id`, `status`, `registration_type`).
+ * Create a DRAFT official school-wide event without a club (University Admin only).
+ * POST /api/v1/school/events
+ */
+export function createSchoolEvent(token, payload) {
+  return apiPost('/school/events', payload, { token });
+}
+
+/**
+ * List events with optional management filters (`club_id`, `scope`, `status`, `registration_type`).
  * GET /api/v1/events
  */
-export function listEvents(token = null, { clubId, status, registrationType } = {}) {
+export function listEvents(token = null, { clubId, scope, status, registrationType } = {}) {
   const params = new URLSearchParams();
   if (clubId) {
     params.set('club_id', clubId);
+  }
+  if (scope) {
+    params.set('scope', scope);
   }
   if (status) {
     params.set('status', status);
@@ -53,6 +64,15 @@ export function publishEvent(token, eventId, { openRegistration = true } = {}) {
     { open_registration: openRegistration },
     { token }
   );
+}
+
+/**
+ * Safely unpublish a PUBLISHED event back to DRAFT and close new registrations.
+ * Existing reservations, issued QR tickets, and attendance records are preserved.
+ * POST /api/v1/events/{event_id}/unpublish
+ */
+export function unpublishEvent(token, eventId) {
+  return apiPost(`/events/${encodeURIComponent(eventId)}/unpublish`, undefined, { token });
 }
 
 /**

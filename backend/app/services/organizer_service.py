@@ -80,7 +80,7 @@ class OrganizerService:
         if event is None:
             raise OrganizerNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -135,7 +135,7 @@ class OrganizerService:
             if event is None:
                 raise OrganizerNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -206,7 +206,7 @@ class OrganizerService:
             if event is None:
                 raise OrganizerNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -255,7 +255,7 @@ class OrganizerService:
             if event is None:
                 raise OrganizerNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,

@@ -5,6 +5,17 @@ import { EventCheckSymbol } from './EventCheckBrand';
 import { TicketReservationPanel } from './TicketReservationPanel';
 
 const ROW_IDENTITY_STYLES = {
+  estin: {
+    rowBg: 'linear-gradient(105deg, #0E1542 0%, #162270 65%, #304FFE 100%)',
+    rowText: '#FFFFFF',
+    rowBorder: 'rgba(130, 155, 255, 0.5)',
+    accent: '#304FFE',
+    accentText: '#FFFFFF',
+    metaColor: '#B8C8FF',
+    logoBg: '#FFFFFF',
+    logoBorder: 'rgba(184, 200, 255, 0.5)',
+    chipBg: 'rgba(48, 79, 254, 0.25)',
+  },
   soai: {
     rowBg: 'linear-gradient(105deg, #070B18 0%, #0E173B 65%, #162B75 100%)',
     rowText: '#F5F7FF',
@@ -132,15 +143,33 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
             </div>
           </div>
 
-          {/* Club Identity Filter Pills */}
-          <div className="s4-club-filters" role="tablist" aria-label="Filter events by club">
+          {/* Club & Official School Filter Pills */}
+          <div className="s4-club-filters" role="tablist" aria-label="Filter events by organizer">
             <button
               type="button"
               onClick={() => setSelectedClub('all')}
               className={`s4-filter-pill ${selectedClub === 'all' ? 'is-active' : ''}`}
             >
-              All Clubs ({scheduleEvents.length})
+              All ({scheduleEvents.length})
             </button>
+            {scheduleEvents.some((ev) => ev.isSchoolEvent || ev.clubSlug === 'estin') && (
+              <button
+                type="button"
+                onClick={() => setSelectedClub('estin')}
+                className={`s4-filter-pill ${selectedClub === 'estin' ? 'is-active' : ''}`}
+                style={
+                  selectedClub === 'estin'
+                    ? {
+                        background: ROW_IDENTITY_STYLES.estin.accent,
+                        color: ROW_IDENTITY_STYLES.estin.accentText,
+                        borderColor: 'transparent',
+                      }
+                    : undefined
+                }
+              >
+                ESTIN Official
+              </button>
+            )}
             {clubs.map((club) => {
               const idStyle = ROW_IDENTITY_STYLES[club.slug] || ROW_IDENTITY_STYLES.bytecraft;
               const isSelected = selectedClub === club.slug;
@@ -232,25 +261,46 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
                 }}
               >
                 <div className="s4-5">
-                  {club && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenClub?.(club.slug)}
+                  {ev.isSchoolEvent || ev.clubSlug === 'estin' ? (
+                    <div
                       className="s4-club-badge"
-                      title={`Open ${club.name} Club Page`}
-                      aria-label={`Visit ${club.name} page`}
+                      aria-label="Official ESTIN school event"
                     >
                       <span
                         className="s4-club-logo-box"
                         style={{
                           background: themeStyle.logoBg,
                           borderColor: themeStyle.logoBorder,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
                         }}
                       >
-                        <img src={club.logo} alt={club.name} />
+                        <EventCheckSymbol size={20} arcColor="#10164f" barColor="#304ffe" />
                       </span>
-                      <span className="s4-club-name">{club.shortName}</span>
-                    </button>
+                      <span className="s4-club-name">ESTIN Official</span>
+                    </div>
+                  ) : (
+                    club && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenClub?.(club.slug)}
+                        className="s4-club-badge"
+                        title={`Open ${club.name} Club Page`}
+                        aria-label={`Visit ${club.name} page`}
+                      >
+                        <span
+                          className="s4-club-logo-box"
+                          style={{
+                            background: themeStyle.logoBg,
+                            borderColor: themeStyle.logoBorder,
+                          }}
+                        >
+                          <img src={club.logo} alt={club.name} />
+                        </span>
+                        <span className="s4-club-name">{club.shortName}</span>
+                      </button>
+                    )
                   )}
                   <div className="s4-datetime">
                     <span>{ev.date}</span>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronDown, LogOut, ScanLine, Ticket, User, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationsContext';
@@ -14,9 +14,80 @@ import {
 } from './EventCheckBrand';
 import { MobileNavDrawer } from './MobileNavDrawer';
 
-export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNavigate }) {
+const DEFAULT_INTRO_VIDEO_SRC = '/assets/photos/eventcheck-intro-loop.mp4';
+const INTRO_VIDEO_SRC =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_INTRO_VIDEO_URL) ||
+  DEFAULT_INTRO_VIDEO_SRC;
+
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (event) => setReduced(event.matches);
+    if (media.addEventListener) {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    media.addListener?.(onChange);
+    return () => media.removeListener?.(onChange);
+  }, []);
+
+  return reduced;
+}
+
+export function Header({
+  logoZoomRef,
+  headerRef,
+  clipped,
+  hidden,
+  inverted,
+  onNavigate,
+  introVideoSrc = INTRO_VIDEO_SRC,
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [videoErrorSrc, setVideoErrorSrc] = useState(null);
+  const [videoReadySrc, setVideoReadySrc] = useState(null);
   const menuBtnRef = useRef(null);
+  const videoRef = useRef(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const resolvedVideoSrc =
+    typeof introVideoSrc === 'string' && introVideoSrc.trim() ? introVideoSrc.trim() : '';
+  const shouldShowVideo =
+    Boolean(resolvedVideoSrc) && !prefersReducedMotion && videoErrorSrc !== resolvedVideoSrc;
+  const isVideoReady = shouldShowVideo && videoReadySrc === resolvedVideoSrc;
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !shouldShowVideo) return undefined;
+
+    const syncPlayback = () => {
+      const shouldPlay = !hidden && !document.hidden;
+      if (shouldPlay) {
+        const playPromise = videoEl.play?.();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            // Autoplay blocked; keep kinetic canvas visible underneath.
+            setVideoReadySrc(null);
+          });
+        }
+      } else {
+        videoEl.pause?.();
+      }
+    };
+
+    syncPlayback();
+    document.addEventListener('visibilitychange', syncPlayback);
+    return () => document.removeEventListener('visibilitychange', syncPlayback);
+  }, [hidden, resolvedVideoSrc, shouldShowVideo]);
   const { isAuthenticated, loading, user, isUniversityAdmin, isClubManager, organizerAssignments, logout } =
     useAuth();
   const { unreadCount } = useNotifications();
@@ -85,9 +156,45 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
 
                 <div
                   className="topbar-logo-front"
-                  style={{ clipPath: 'url(#eventcheck-hero-mask)' }}
+                  style={{
+                    maskImage: 'url("/assets/eventcheck-logo-video-mask.png")',
+                    WebkitMaskImage: 'url("/assets/eventcheck-logo-video-mask.png")',
+                    maskMode: 'alpha',
+                    maskSize: 'contain',
+                    WebkitMaskSize: 'contain',
+                    maskRepeat: 'no-repeat',
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskPosition: 'center',
+                    WebkitMaskPosition: 'center',
+                  }}
                 >
                   <EventCheckKineticCanvas />
+                  {shouldShowVideo && (
+                    <video
+                      ref={videoRef}
+                      src={resolvedVideoSrc}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      preload="metadata"
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      onCanPlay={() => setVideoReadySrc(resolvedVideoSrc)}
+                      onPlaying={() => setVideoReadySrc(resolvedVideoSrc)}
+                      onError={() => setVideoErrorSrc(resolvedVideoSrc)}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                        opacity: isVideoReady ? 1 : 0,
+                        transition: 'opacity 0.35s ease',
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             </div>

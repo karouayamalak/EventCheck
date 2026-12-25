@@ -7,9 +7,10 @@ from app.core.dependencies import (
     get_current_user,
     get_optional_current_user,
     require_club_manager,
+    require_university_admin,
 )
 from app.db.session import get_db
-from app.models.enums import EventStatus, RegistrationType
+from app.models.enums import EventScope, EventStatus, RegistrationType
 from app.models.identity import User
 from app.schemas.event import (
     EventCreateRequest,
@@ -57,6 +58,30 @@ def create_event(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
+@router.post(
+    "/school/events",
+    response_model=EventResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new official school-wide event",
+)
+def create_school_event(
+    payload: EventCreateRequest,
+    current_user: User = Depends(require_university_admin),
+    db: Session = Depends(get_db),
+) -> EventResponse:
+    """Create a DRAFT school-wide event without a club association (University Admin only)."""
+    try:
+        return event_service.create_school_event(
+            db,
+            payload=payload,
+            current_user=current_user,
+        )
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EventConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
 @router.get(
     "/events",
     response_model=list[EventResponse],
@@ -65,6 +90,7 @@ def create_event(
 )
 def list_events(
     club_id: uuid.UUID | None = Query(default=None),
+    scope: EventScope | None = Query(default=None),
     status_filter: EventStatus | None = Query(default=None, alias="status"),
     registration_type: RegistrationType | None = Query(default=None),
     current_user: User | None = Depends(get_optional_current_user),
@@ -76,6 +102,7 @@ def list_events(
             db,
             current_user=current_user,
             club_id=club_id,
+            scope=scope,
             status_filter=status_filter,
             registration_type=registration_type,
         )
@@ -149,6 +176,32 @@ def publish_event(
             db,
             event_id=event_id,
             payload=payload or EventPublishRequest(),
+            current_user=current_user,
+        )
+    except EventNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EventConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/events/{event_id}/unpublish",
+    response_model=EventResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Unpublish a published event back to draft",
+)
+def unpublish_event(
+    event_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> EventResponse:
+    """Safely unpublish an event, closing new registrations while preserving issued tickets."""
+    try:
+        return event_service.unpublish_event(
+            db,
+            event_id=event_id,
             current_user=current_user,
         )
     except EventNotFoundError as exc:

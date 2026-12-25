@@ -190,7 +190,7 @@ class FormService:
             if event is None:
                 raise FormNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -235,7 +235,7 @@ class FormService:
         if event is None:
             raise FormNotFoundError("Event not found.")
 
-        self.authorization_service.ensure_club_manager(
+        self.authorization_service.ensure_event_manager(
             db,
             user=current_user,
             club_id=event.club_id,
@@ -259,7 +259,7 @@ class FormService:
             if event is None:
                 raise FormNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -345,7 +345,7 @@ class FormService:
             if event is None:
                 raise FormNotFoundError("Event not found.")
 
-            self.authorization_service.ensure_club_manager(
+            self.authorization_service.ensure_event_manager(
                 db,
                 user=current_user,
                 club_id=event.club_id,
@@ -395,7 +395,7 @@ class FormService:
             if current_user is None:
                 raise FormNotFoundError("Event not found.")
             try:
-                self.authorization_service.ensure_club_manager(
+                self.authorization_service.ensure_event_manager(
                     db,
                     user=current_user,
                     club_id=event.club_id,

@@ -1,3 +1,4 @@
+export const EVENT_SCOPES = ['SCHOOL', 'CLUB'];
 export const EVENT_STATUS_VALUES = ['DRAFT', 'PUBLISHED', 'CANCELLED', 'COMPLETED'];
 export const EVENT_MANAGEABLE_STATUS_FILTERS = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 export const REGISTRATION_TYPES = ['INDIVIDUAL', 'TEAM'];
@@ -36,6 +37,7 @@ export function fromDateTimeLocalValue(localValue) {
  * Validate and build EventCreateRequest payload matching backend/app/schemas/event.py.
  */
 export function validateEventCreatePayload({
+  scope = 'CLUB',
   clubId = '',
   title = '',
   description = '',
@@ -51,7 +53,8 @@ export function validateEventCreatePayload({
   maximumTeamSize = '',
 } = {}) {
   const errors = [];
-  if (!String(clubId || '').trim()) {
+  const normalizedScope = scope === 'SCHOOL' ? 'SCHOOL' : 'CLUB';
+  if (normalizedScope === 'CLUB' && !String(clubId || '').trim()) {
     errors.push('Select an active club to create the event under.');
   }
 
@@ -234,8 +237,28 @@ export function canPublishEvent(event) {
   return cats.some((c) => c && c.is_active);
 }
 
+export function canUnpublishEvent(event) {
+  return Boolean(event) && event.status === 'PUBLISHED';
+}
+
 export function canCancelEvent(event) {
   return Boolean(event) && (event.status === 'DRAFT' || event.status === 'PUBLISHED');
+}
+
+export function getEventScope(event) {
+  if (!event) return 'CLUB';
+  if (event.scope === 'SCHOOL' || event.club_id == null) return 'SCHOOL';
+  return 'CLUB';
+}
+
+export function getEventOrganizerLabel(event, clubMap = null) {
+  if (getEventScope(event) === 'SCHOOL') {
+    return 'ESTIN Official';
+  }
+  if (clubMap && event?.club_id && clubMap.get) {
+    return clubMap.get(event.club_id)?.name || 'Club';
+  }
+  return 'Club';
 }
 
 export function getPublishNoticeMessage(eventTitle, openRegistration = true) {

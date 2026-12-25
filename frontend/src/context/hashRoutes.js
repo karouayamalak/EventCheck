@@ -1,7 +1,7 @@
 import { parseFormResponsesQuery } from './formHelpers.js';
 
 const CLUB_HASH_RE = /^#club\/([a-z0-9-]+)$/i;
-const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications', 'forms', 'form-responses']);
+const PROTECTED_VIEWS = new Set(['account', 'passes', 'scanner', 'attendance', 'teams', 'applications', 'forms', 'form-responses', 'notifications']);
 const AUTH_VIEWS = new Set(['login', 'register']);
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -28,7 +28,9 @@ export function sanitizeReturnHash(candidate) {
     lowerBase === '#teams' ||
     lowerBase === '#applications' ||
     lowerBase === '#forms' ||
+    lowerBase === '#notifications' ||
     lowerBase === '#form-responses' ||
+    lowerBase === '#notifications' ||
     CLUB_HASH_RE.test(base) ||
     /^#section-[a-z0-9-]+$/i.test(base)
   ) {
@@ -114,7 +116,8 @@ export function parseHashRoute(hash = '') {
     lowerBase === '#scanner' ||
     lowerBase === '#attendance' ||
     lowerBase === '#applications' ||
-    lowerBase === '#forms'
+    lowerBase === '#forms' ||
+    lowerBase === '#notifications'
   ) {
     return {
       view: lowerBase.slice(1),

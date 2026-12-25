@@ -168,17 +168,25 @@ export function FooterSection({ footerRef, onNavigate, onOpenClub }) {
               <div>
                 <div className="footer-nav-title">Clubs</div>
                 <ul>
-                  {CLUBS.map((club) => (
-                    <li key={club.slug}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenClub?.(club.slug)}
-                        style={{ textAlign: 'left' }}
-                      >
-                        <ScrlText>{club.shortName}</ScrlText>
-                      </button>
-                    </li>
-                  ))}
+                  {loading && clubs.length === 0 ? (
+                    <li style={{ opacity: 0.75 }}>Loading clubs...</li>
+                  ) : error ? (
+                    <li style={{ opacity: 0.75 }}>Clubs unavailable</li>
+                  ) : clubs.length === 0 ? (
+                    <li style={{ opacity: 0.75 }}>No clubs available</li>
+                  ) : (
+                    clubs.map((club) => (
+                      <li key={club.slug}>
+                        <button
+                          type="button"
+                          onClick={() => onOpenClub?.(club.slug)}
+                          style={{ textAlign: 'left' }}
+                        >
+                          <ScrlText>{club.shortName || club.name}</ScrlText>
+                        </button>
+                      </li>
+                    ))
+                  )}
                 </ul>
               </div>
 

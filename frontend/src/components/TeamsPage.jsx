@@ -277,7 +277,7 @@ export function TeamsPage({ initialEventId = null, onBackHome, onOpenPasses, onN
 
   return (
     <div className="account-shell">
-      <WorkspaceHeader onBackHome={onBackHome}>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
         <button type="button" onClick={loadTeams} disabled={loading} className="account-action-btn">
           <RefreshCw size={14} /> Refresh
         </button>

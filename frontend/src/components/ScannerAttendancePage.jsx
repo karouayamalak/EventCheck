@@ -182,7 +182,7 @@ export function ScannerAttendancePage({
   if (!hasAccess) {
     return (
       <div className="account-shell">
-        <WorkspaceHeader onBackHome={onBackHome} />
+        <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash} />
         <main className="account-container" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
           <div className="account-panel">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#E44A42' }}>
@@ -218,7 +218,7 @@ export function ScannerAttendancePage({
 
   return (
     <div className="account-shell">
-      <WorkspaceHeader onBackHome={onBackHome}>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
         {canAlsoViewOther && (
           <button
             type="button"

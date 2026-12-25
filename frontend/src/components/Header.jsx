@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronDown, LogOut, ScanLine, Ticket, User, Users, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ChevronDown, LogOut, ScanLine, Ticket, User, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canAccessScanner } from '../context/attendanceHelpers';
 import { NAV_LEFT, NAV_RIGHT } from '../data/eventCheckData';
@@ -9,9 +9,11 @@ import {
   EventCheckKineticCanvas,
   EventCheckLogo,
 } from './EventCheckBrand';
+import { MobileNavDrawer } from './MobileNavDrawer';
 
 export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const menuBtnRef = useRef(null);
   const { isAuthenticated, loading, user, isUniversityAdmin, isClubManager, organizerAssignments, logout } =
     useAuth();
   const showScannerLink = canAccessScanner({
@@ -144,16 +146,18 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
               )}
             </nav>
 
-            {/* Animated Hamburger Button */}
+            {/* High-Contrast Mobile Hamburger Button */}
             <button
+              ref={menuBtnRef}
               type="button"
               className="mobile-menu-btn"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label="Toggle Menu"
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
+              aria-controls="ec-mobile-nav"
             >
               <span>{mobileOpen ? 'Close' : 'Menu'}</span>
-              <span className={`hamburger-box ${mobileOpen ? 'is-open' : ''}`}>
+              <span className={`hamburger-box ${mobileOpen ? 'is-open' : ''}`} aria-hidden="true">
                 <span className="hamburger-line" />
                 <span className="hamburger-line" />
                 <span className="hamburger-line" />
@@ -163,196 +167,12 @@ export function Header({ logoZoomRef, headerRef, clipped, hidden, inverted, onNa
         </div>
       </header>
 
-      {/* Art-Directed Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 200,
-            backgroundColor: '#10164f',
-            color: '#ffffff',
-            padding: '24px 20px 32px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 24,
-            overflowY: 'auto',
-            WebkitOverflowScrolling: 'touch',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <EventCheckLogo variant="light" height={28} />
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontWeight: 700,
-                fontSize: 13,
-                minHeight: 44,
-              }}
-            >
-              CLOSE <X size={20} />
-            </button>
-          </div>
-
-          <div style={{ display: 'grid', gap: 14 }}>
-            {[...NAV_LEFT, ...NAV_RIGHT].map((item, idx) => (
-              <a
-                key={item.label}
-                href={item.href}
-                onClick={(e) => handleLink(e, item.href)}
-                className="title"
-                style={{
-                  fontSize: 'clamp(36px, 9vw, 52px)',
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  gap: 14,
-                }}
-              >
-                <span style={{ fontSize: 14, color: '#304ffe', fontFamily: 'Space Grotesk' }}>
-                  0{idx + 1}
-                </span>
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </div>
-
-          <div
-            style={{
-              borderTop: '1px solid rgba(255,255,255,0.18)',
-              paddingTop: 18,
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-              fontSize: 13,
-            }}
-          >
-            {isAuthenticated ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: '4px 16px',
-                  width: '100%',
-                }}
-              >
-                {showScannerLink && (
-                  <a
-                    href="#scanner"
-                    onClick={(e) => handleLink(e, '#scanner')}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      minHeight: 44,
-                      fontWeight: 700,
-                      color: '#ffffff',
-                      textDecoration: 'underline',
-                    }}
-                  >
-                    Scanner
-                  </a>
-                )}
-                <a
-                  href="#teams"
-                  onClick={(e) => handleLink(e, '#teams')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#ffffff',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Teams
-                </a>
-                <a
-                  href="#passes"
-                  onClick={(e) => handleLink(e, '#passes')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#ffffff',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  My Passes
-                </a>
-                <a
-                  href="#account"
-                  onClick={(e) => handleLink(e, '#account')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#eaedff',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  {user?.full_name || 'Account'}
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    logout();
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#ffd7d4',
-                  }}
-                >
-                  Sign Out
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 16px' }}>
-                <a
-                  href="#login"
-                  onClick={(e) => handleLink(e, '#login')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#eaedff',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Sign In
-                </a>
-                <a
-                  href="#register"
-                  onClick={(e) => handleLink(e, '#register')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: 44,
-                    fontWeight: 700,
-                    color: '#ffffff',
-                  }}
-                >
-                  Register
-                </a>
-              </div>
-            )}
-            <span style={{ color: '#eaedff', fontWeight: 700, fontSize: 12 }}>FREE CAMPUS QR</span>
-          </div>
-        </div>
-      )}
+      <MobileNavDrawer
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        onNavigate={(href) => onNavigate?.(href)}
+        returnFocusRef={menuBtnRef}
+      />
     </>
   );
 }

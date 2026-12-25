@@ -66,7 +66,7 @@ export function AccountPage({ onBackHome, onOpenClub, onOpenPasses, onNavigateHa
 
   return (
     <div className="account-shell">
-      <WorkspaceHeader onBackHome={onBackHome}>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
         <button
           type="button"
           onClick={refreshSession}

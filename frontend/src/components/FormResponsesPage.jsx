@@ -295,7 +295,7 @@ export function FormResponsesPage({
   if (!authorized) {
     return (
       <div className="account-shell">
-        <WorkspaceHeader onBackHome={onBackHome}>
+        <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
           <button
             type="button"
             onClick={() => onNavigateHash?.('#account')}
@@ -335,7 +335,7 @@ export function FormResponsesPage({
 
   return (
     <div className="account-shell">
-      <WorkspaceHeader onBackHome={onBackHome}>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
         {canManage && (
           <button
             type="button"

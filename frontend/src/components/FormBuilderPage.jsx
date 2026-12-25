@@ -280,7 +280,7 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
   if (!authorized) {
     return (
       <div className="account-shell">
-        <WorkspaceHeader onBackHome={onBackHome}>
+        <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
           <button
             type="button"
             onClick={() => onNavigateHash?.('#account')}
@@ -321,7 +321,7 @@ export function FormBuilderPage({ onBackHome, onNavigateHash }) {
 
   return (
     <div className="account-shell">
-      <WorkspaceHeader onBackHome={onBackHome}>
+      <WorkspaceHeader onBackHome={onBackHome} onNavigate={onNavigateHash}>
         <button
           type="button"
           onClick={loadForms}

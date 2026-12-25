@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.enums import EventStatus, TicketStatus
+from app.models.enums import EventScope, EventStatus, TicketStatus
 
 
 class TicketReserveRequest(BaseModel):
@@ -29,8 +29,10 @@ class TicketEventSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    scope: EventScope = EventScope.CLUB
     title: str
     venue_name: str
+    is_outdoor: bool = False
     starts_at: datetime
     ends_at: datetime
     status: EventStatus

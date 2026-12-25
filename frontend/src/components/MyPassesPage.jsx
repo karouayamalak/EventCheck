@@ -2,29 +2,26 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClipboardList,
   Compass,
-  MapPin,
   RefreshCw,
   ScanLine,
   Ticket,
   XCircle,
 } from 'lucide-react';
 import { canCancelTicket } from '../api/tickets';
-import { formatEventDate, formatEventTimeRange } from '../api/public';
+import { formatEventDate } from '../api/public';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketsContext';
 import {
   buildDirectionsUrl,
   getPrimaryTicketIndex,
-  getTicketParticipantIdentity,
   getTicketStatusMeta,
-  hasRenderableQrToken,
 } from '../context/ticketDisplayHelpers';
+import { DigitalTicketCard } from './DigitalTicketCard';
 import { EventRegistrationFormPanel } from './EventRegistrationFormPanel';
-import { TicketQrCode } from './TicketQrCode';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
 export function MyPassesPage({ onBackHome, onOpenSchedule }) {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const { tickets, loading, error, reloadTickets, cancel } = useTickets();
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [showAllList, setShowAllList] = useState(false);
@@ -154,84 +151,16 @@ export function MyPassesPage({ onBackHome, onOpenSchedule }) {
         ) : (
           <section className="ec-ticket-stage" aria-label="Digital QR Ticket">
             {(() => {
-              const statusMeta = getTicketStatusMeta(activeTicket.status);
               const cancellable = canCancelTicket(activeTicket);
               const isConfirming = confirmingId === activeTicket.id;
               const isCancelling = cancellingId === activeTicket.id;
               const eventTitle = activeTicket.event?.title || 'Event Pass';
               const eventVenue = activeTicket.event?.venue_name || '';
               const directionsUrl = buildDirectionsUrl(eventVenue);
-              const dateLabel = activeTicket.event?.starts_at
-                ? formatEventDate(activeTicket.event.starts_at)
-                : null;
-              const timeLabel = activeTicket.event?.starts_at
-                ? formatEventTimeRange(activeTicket.event.starts_at, activeTicket.event.ends_at)
-                : null;
-              const holder = getTicketParticipantIdentity(activeTicket, user);
-              const qrReady = hasRenderableQrToken(activeTicket);
 
               return (
                 <>
-                  <article className="ec-ticket-card">
-                    <div className="ec-ticket-card__meta-row">
-                      <span
-                        className="ec-ticket-card__chip"
-                        style={{ backgroundColor: statusMeta.bg, color: statusMeta.color }}
-                      >
-                        {statusMeta.label}
-                      </span>
-                      {activeTicket.category?.name && (
-                        <span className="ec-ticket-card__chip ec-ticket-card__chip--ghost">
-                          {activeTicket.category.name}
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'grid', gap: 10 }}>
-                      <h2 className="ec-ticket-card__title">{eventTitle}</h2>
-                      {(dateLabel || timeLabel) && (
-                        <div className="ec-ticket-card__schedule">
-                          <span>{dateLabel || ''}</span>
-                          <span>{timeLabel || ''}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="ec-ticket-card__qr-wrap">
-                      {qrReady ? (
-                        <TicketQrCode
-                          qrToken={activeTicket.qr_token}
-                          size={212}
-                          padding={14}
-                          borderRadius={18}
-                          border="none"
-                          includeMargin
-                          className="ec-ticket-card__qr-frame"
-                          label={`QR pass for ${eventTitle}`}
-                        />
-                      ) : (
-                        <div className="ec-ticket-card__qr-missing" role="alert">
-                          QR token is unavailable for this ticket. Refresh your passes or contact
-                          the event organizer.
-                        </div>
-                      )}
-                    </div>
-
-                    <hr className="ec-ticket-card__divider" />
-
-                    <div className="ec-ticket-card__holder">
-                      <div className="ec-ticket-card__holder-name">{holder.fullName}</div>
-                      {holder.email && (
-                        <div className="ec-ticket-card__holder-email">{holder.email}</div>
-                      )}
-                      {eventVenue && (
-                        <div className="ec-ticket-card__venue">
-                          <MapPin size={13} aria-hidden="true" />
-                          <span>{eventVenue}</span>
-                        </div>
-                      )}
-                    </div>
-                  </article>
+                  <DigitalTicketCard ticket={activeTicket} user={user} token={token} />
 
                   <div
                     className={`ec-ticket-glass-grid ${

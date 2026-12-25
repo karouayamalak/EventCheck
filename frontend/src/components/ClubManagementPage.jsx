@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Building2,
   Edit3,
   Plus,
   RefreshCw,
-  Search,
   ShieldAlert,
   UserMinus,
   UserPlus,
@@ -33,18 +32,15 @@ import {
   validateClubUpdatePayload,
 } from '../context/clubManagementHelpers';
 import { createRequestGuard } from '../context/formHelpers';
+import { createApiErrorHandler } from '../context/managementShared';
 import {
   getEmptyManagerSearchMessage,
   getManagerDeactivateBusyLabel,
 } from '../context/managementUxHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
+import { StatusBadge } from './StatusBadge';
+import { UserSearchPicker } from './UserSearchPicker';
 import { WorkspaceHeader } from './WorkspaceHeader';
-
-const STATUS_BADGE_STYLES = {
-  ACTIVE: { bg: '#e6f6ec', color: '#135c31' },
-  PENDING: { bg: '#fff7d6', color: '#735100' },
-  SUSPENDED: { bg: '#fdecea', color: '#9c231b' },
-};
 
 function ClubLogoPreview({ logoUrl, clubName = 'Club' }) {
   const [loadFailed, setLoadFailed] = useState(false);
@@ -170,14 +166,8 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
   const listGuardRef = useRef(createRequestGuard());
   const mgrGuardRef = useRef(createRequestGuard());
 
-  const handleApiError = useCallback(
-    (err, fallback) => {
-      if (err?.isUnauthorized || err?.status === 401) {
-        logout();
-        return;
-      }
-      setError(err?.message || fallback);
-    },
+  const handleApiError = useMemo(
+    () => createApiErrorHandler({ logout, setError }),
     [logout]
   );
 
@@ -739,7 +729,6 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
             </div>
           ) : (
             clubs.map((club) => {
-              const badge = STATUS_BADGE_STYLES[club.status] || STATUS_BADGE_STYLES.PENDING;
               const isEditing = editingClubId === club.id;
               const showManagers = managersClubId === club.id;
               const pendingStatus = confirmStatus?.clubId === club.id ? confirmStatus : null;
@@ -760,12 +749,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                         <h2 className="title" style={{ fontSize: 28 }}>
                           {club.name}
                         </h2>
-                        <span
-                          className="account-badge"
-                          style={{ backgroundColor: badge.bg, color: badge.color }}
-                        >
-                          {club.status}
-                        </span>
+                        <StatusBadge status={club.status} />
                       </div>
                       <div style={{ fontSize: 12, opacity: 0.72, fontFamily: 'var(--font-tech)' }}>
                         /{club.slug}
@@ -1060,72 +1044,56 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                       )}
 
                       {isAdmin && (
-                        <div style={{ display: 'grid', gap: 8, paddingTop: 8, borderTop: '1px solid rgba(16,22,79,0.08)' }}>
-                          <form
+                        <div style={{ paddingTop: 8, borderTop: '1px solid rgba(16,22,79,0.08)' }}>
+                          <UserSearchPicker
+                            query={searchQuery}
+                            onQueryChange={(val) => {
+                              setSearchQuery(val);
+                              setSearchCompleted(false);
+                            }}
                             onSubmit={handleSearchUsers}
-                            style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}
-                          >
-                            <input
-                              type="text"
-                              value={searchQuery}
-                              onChange={(e) => {
-                                setSearchQuery(e.target.value);
-                                setSearchCompleted(false);
-                              }}
-                              placeholder="Search active users by email prefix (min 3 chars)"
-                              className="ec-input"
-                              style={{ flex: '1 1 220px' }}
-                            />
-                            <button type="submit" disabled={searching} className="ec-btn-sm">
-                              <Search size={13} /> {searching ? 'Searching...' : 'Search Users'}
-                            </button>
-                          </form>
-                          {searchError && (
-                            <div className="ec-banner ec-banner--error" role="alert">
-                              {searchError}
-                            </div>
-                          )}
-                          {!searchError && !searching && searchCompleted && searchResults.length === 0 && (
-                            <div className="ec-banner" role="status" style={{ backgroundColor: '#f5f7ff', borderColor: 'var(--c9)', color: 'var(--c1)' }}>
-                              {getEmptyManagerSearchMessage(searchQuery)}
-                            </div>
-                          )}
-                          {searchResults.length > 0 && (
-                            <div style={{ display: 'grid', gap: 6 }}>
-                              {searchResults.map((u) => (
-                                <div
-                                  key={u.id}
-                                  style={{
-                                    padding: 10,
-                                    borderRadius: 8,
-                                    backgroundColor: '#ffffff',
-                                    border: '1px solid var(--c9)',
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    gap: 8,
-                                    fontSize: 13,
-                                  }}
-                                >
-                                  <div>
-                                    <div style={{ fontWeight: 700 }}>{u.full_name}</div>
-                                    <div style={{ fontSize: 12, opacity: 0.75 }}>{u.email}</div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(busyKey)}
-                                    onClick={() => handleAssignManager(club.id, u)}
-                                    className="ec-btn-sm"
-                                    style={{ borderColor: '#135c31', color: '#135c31' }}
-                                  >
-                                    <UserPlus size={13} />
-                                    {busyKey === `assign-${u.id}` ? 'Assigning...' : 'Assign Manager'}
-                                  </button>
+                            placeholder="Search active users by email prefix (min 3 chars)"
+                            searching={searching}
+                            searchError={searchError}
+                            emptyMessage={
+                              searchCompleted && searchResults.length === 0
+                                ? getEmptyManagerSearchMessage(searchQuery)
+                                : null
+                            }
+                            results={searchResults}
+                            renderAction={(u) => (
+                              <div
+                                key={u.id}
+                                style={{
+                                  padding: 10,
+                                  borderRadius: 8,
+                                  backgroundColor: '#ffffff',
+                                  border: '1px solid var(--c9)',
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  fontSize: 13,
+                                }}
+                              >
+                                <div>
+                                  <div style={{ fontWeight: 700 }}>{u.full_name}</div>
+                                  <div style={{ fontSize: 12, opacity: 0.75 }}>{u.email}</div>
                                 </div>
-                              ))}
-                            </div>
-                          )}
+                                <button
+                                  type="button"
+                                  disabled={Boolean(busyKey)}
+                                  onClick={() => handleAssignManager(club.id, u)}
+                                  className="ec-btn-sm"
+                                  style={{ borderColor: '#135c31', color: '#135c31' }}
+                                >
+                                  <UserPlus size={13} />
+                                  {busyKey === `assign-${u.id}` ? 'Assigning...' : 'Assign Manager'}
+                                </button>
+                              </div>
+                            )}
+                          />
                         </div>
                       )}
                     </section>

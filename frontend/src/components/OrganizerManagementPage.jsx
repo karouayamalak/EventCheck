@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   Edit3,
   RefreshCw,
-  Search,
   ShieldAlert,
   UserMinus,
   UserPlus,
@@ -21,6 +20,10 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { createRequestGuard } from '../context/formHelpers';
 import {
+  createApiErrorHandler,
+  loadAuthorizedEventsForScope,
+} from '../context/managementShared';
+import {
   getOrganizerAssignmentShortcuts,
   getOrganizerRevokeDialogLabel,
 } from '../context/managementUxHelpers';
@@ -34,6 +37,7 @@ import {
   validateUserSearchQuery,
 } from '../context/organizerManagementHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
+import { UserSearchPicker } from './UserSearchPicker';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
 export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
@@ -83,14 +87,8 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
   const eventGuardRef = useRef(createRequestGuard());
   const orgGuardRef = useRef(createRequestGuard());
 
-  const handleApiError = useCallback(
-    (err, fallback) => {
-      if (err?.isUnauthorized || err?.status === 401) {
-        logout();
-        return;
-      }
-      setError(err?.message || fallback);
-    },
+  const handleApiError = useMemo(
+    () => createApiErrorHandler({ logout, setError }),
     [logout]
   );
 
@@ -107,21 +105,13 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
     setLoadingEvents(true);
     setError(null);
     try {
-      let loaded = [];
-      if (isUniversityAdmin) {
-        loaded = await listEvents(token);
-      } else {
-        const myClubs = await listMyManagedClubs(token);
-        if (!guard.isLatest(reqId)) return;
-        const results = await Promise.all(
-          (Array.isArray(myClubs) ? myClubs : []).map((c) =>
-            listEvents(token, { clubId: c.id })
-          )
-        );
-        loaded = results.flat();
-      }
+      const { events: safe } = await loadAuthorizedEventsForScope({
+        token,
+        isUniversityAdmin,
+        listEventsFn: listEvents,
+        listMyManagedClubsFn: listMyManagedClubs,
+      });
       if (!guard.isLatest(reqId)) return;
-      const safe = Array.isArray(loaded) ? loaded : [];
       setEvents(safe);
       setSelectedEventId((prev) =>
         prev && safe.some((ev) => ev.id === prev) ? prev : safe[0]?.id || ''
@@ -505,58 +495,47 @@ export function OrganizerManagementPage({ onBackHome, onNavigateHash }) {
                   : 'Enter the exact university email address of an active user (at least 3 characters).'}
               </p>
 
-              <form onSubmit={handleSearchUsers} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isUniversityAdmin ? 'user@estin.dz or prefix' : 'exact-user@estin.dz'}
-                  className="ec-input"
-                  style={{ flex: '1 1 240px' }}
-                />
-                <button type="submit" disabled={searching} className="ec-btn-sm">
-                  <Search size={14} /> {searching ? 'Searching...' : 'Search Users'}
-                </button>
-              </form>
-
-              {searchError && <div className="ec-banner ec-banner--error" role="alert">{searchError}</div>}
-
-              {searchResults.length > 0 && (
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {searchResults.map((u) => {
-                    const isPicked = selectedUser?.id === u.id;
-                    return (
-                      <button
-                        key={u.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedUser(u);
-                          setAssignErrors([]);
-                        }}
-                        style={{
-                          textAlign: 'left',
-                          padding: 12,
-                          borderRadius: 10,
-                          border: isPicked ? '2px solid #304ffe' : '1px solid var(--c9)',
-                          backgroundColor: isPicked ? '#f5f7ff' : '#ffffff',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 14 }}>{u.full_name}</div>
-                          <div style={{ fontSize: 12, opacity: 0.78 }}>{u.email}</div>
-                        </div>
-                        <span className={`account-badge ${isPicked ? 'account-badge--primary' : ''}`}>
-                          {isPicked ? 'Selected' : 'Select'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <UserSearchPicker
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                onSubmit={handleSearchUsers}
+                placeholder={isUniversityAdmin ? 'user@estin.dz or prefix' : 'exact-user@estin.dz'}
+                searching={searching}
+                searchError={searchError}
+                results={searchResults}
+                renderAction={(u) => {
+                  const isPicked = selectedUser?.id === u.id;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedUser(u);
+                        setAssignErrors([]);
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: 12,
+                        borderRadius: 10,
+                        border: isPicked ? '2px solid #304ffe' : '1px solid var(--c9)',
+                        backgroundColor: isPicked ? '#f5f7ff' : '#ffffff',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>{u.full_name}</div>
+                        <div style={{ fontSize: 12, opacity: 0.78 }}>{u.email}</div>
+                      </div>
+                      <span className={`account-badge ${isPicked ? 'account-badge--primary' : ''}`}>
+                        {isPicked ? 'Selected' : 'Select'}
+                      </span>
+                    </button>
+                  );
+                }}
+              />
 
               {selectedUser && (
                 <form onSubmit={handleAssignSubmit} style={{ display: 'grid', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(16,22,79,0.08)' }}>

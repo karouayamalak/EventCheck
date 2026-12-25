@@ -32,6 +32,10 @@ import {
   validateClubUpdatePayload,
 } from '../context/clubManagementHelpers';
 import { createRequestGuard } from '../context/formHelpers';
+import {
+  getEmptyManagerSearchMessage,
+  getManagerDeactivateBusyLabel,
+} from '../context/managementUxHelpers';
 import { EventCheckSymbol } from './EventCheckBrand';
 import { WorkspaceHeader } from './WorkspaceHeader';
 
@@ -93,6 +97,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
+  const [searchCompleted, setSearchCompleted] = useState(false);
 
   const listGuardRef = useRef(createRequestGuard());
   const mgrGuardRef = useRef(createRequestGuard());
@@ -180,6 +185,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
     setSearchQuery('');
     setSearchResults([]);
     setSearchError(null);
+    setSearchCompleted(false);
     if (managersClubId === clubId) {
       setManagersClubId(null);
       setManagers([]);
@@ -290,10 +296,12 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
       return;
     }
     setSearchError(null);
+    setSearchCompleted(false);
     setSearching(true);
     try {
       const data = await searchUsersByEmail(token, trimmed);
       setSearchResults(Array.isArray(data) ? data : []);
+      setSearchCompleted(true);
     } catch (err) {
       if (err?.isUnauthorized || err?.status === 401) {
         logout();
@@ -968,7 +976,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                               className="ec-btn-sm"
                               style={{ backgroundColor: '#9c231b', borderColor: '#9c231b', color: '#ffffff' }}
                             >
-                              {busyKey ? 'Deactivating...' : 'Confirm Deactivate'}
+                              {getManagerDeactivateBusyLabel(busyKey, confirmRemoveMgr.userId)}
                             </button>
                             <button
                               type="button"
@@ -990,7 +998,10 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                             <input
                               type="text"
                               value={searchQuery}
-                              onChange={(e) => setSearchQuery(e.target.value)}
+                              onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setSearchCompleted(false);
+                              }}
                               placeholder="Search active users by email prefix (min 3 chars)"
                               className="ec-input"
                               style={{ flex: '1 1 220px' }}
@@ -1002,6 +1013,11 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                           {searchError && (
                             <div className="ec-banner ec-banner--error" role="alert">
                               {searchError}
+                            </div>
+                          )}
+                          {!searchError && !searching && searchCompleted && searchResults.length === 0 && (
+                            <div className="ec-banner" role="status" style={{ backgroundColor: '#f5f7ff', borderColor: 'var(--c9)', color: 'var(--c1)' }}>
+                              {getEmptyManagerSearchMessage(searchQuery)}
                             </div>
                           )}
                           {searchResults.length > 0 && (

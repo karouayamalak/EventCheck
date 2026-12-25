@@ -42,6 +42,11 @@ class Settings(BaseSettings):
         repr=False,
     )
 
+    open_meteo_base_url: str = "https://api.open-meteo.com/v1/forecast"
+    weather_cache_ttl_minutes: int = Field(default=60, ge=1, le=1440)
+    weather_request_timeout_seconds: float = Field(default=5.0, gt=0, le=30.0)
+    weather_forecast_horizon_days: int = Field(default=7, ge=1, le=16)
+
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

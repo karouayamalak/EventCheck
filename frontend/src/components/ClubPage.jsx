@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckLogo, EventCheckSymbol } from './EventCheckBrand';
+import { EventWeatherBadge } from './EventWeatherBadge';
 import { ScrlText } from './ScrlText';
 import { TicketReservationPanel } from './TicketReservationPanel';
 import { LdcClubPage } from './LdcClubPage';
@@ -806,46 +807,61 @@ function DefaultClubPage({
                 gap: 18,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 280px' }}>
                 <CloudSun size={26} color={t.accent} />
-                <div>
+                <div style={{ width: '100%' }}>
                   <div style={{ fontSize: 11, fontWeight: 800, color: t.accent, letterSpacing: '0.08em' }}>
-                    OPEN-METEO OUTDOOR EVENT SYNC
+                    {outdoorEvent.isLiveApi ? 'OPEN-METEO OUTDOOR EVENT SYNC' : 'OUTDOOR EVENT PREVIEW'}
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 15 }}>
-                    {outdoorEvent.title} · {outdoorEvent.weather}
+                    {outdoorEvent.title}
                   </div>
+                  {outdoorEvent.isLiveApi ? (
+                    <EventWeatherBadge
+                      eventId={outdoorEvent.id}
+                      isOutdoor={Boolean(outdoorEvent.outdoor)}
+                      accentColor={t.accent}
+                      backgroundColor="rgba(48, 79, 254, 0.08)"
+                      compact
+                    />
+                  ) : (
+                    <div style={{ fontSize: 12, opacity: 0.78, marginTop: 4 }}>
+                      Live Open-Meteo forecasts appear automatically for published outdoor events.
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 10,
-                  overflowX: 'auto',
-                  maxWidth: '100%',
-                  paddingBottom: 4,
-                  WebkitOverflowScrolling: 'touch',
-                }}
-              >
-                {outdoorEvent.forecast.map((f) => (
-                  <div
-                    key={f.day}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: 10,
-                      backgroundColor: t.bg,
-                      border: `1px solid ${t.cardBorder}`,
-                      textAlign: 'center',
-                      minWidth: 68,
-                    }}
-                  >
-                    <div style={{ fontSize: 11, opacity: 0.65, fontWeight: 700 }}>{f.day}</div>
-                    <div style={{ fontWeight: 800, fontSize: 14, color: t.accent }}>{f.temp}</div>
-                    <div style={{ fontSize: 10, opacity: 0.7 }}>{f.cond}</div>
-                  </div>
-                ))}
-              </div>
+              {!outdoorEvent.isLiveApi && Array.isArray(outdoorEvent.forecast) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 10,
+                    overflowX: 'auto',
+                    maxWidth: '100%',
+                    paddingBottom: 4,
+                    WebkitOverflowScrolling: 'touch',
+                  }}
+                >
+                  {outdoorEvent.forecast.map((f) => (
+                    <div
+                      key={f.day}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 10,
+                        backgroundColor: t.bg,
+                        border: `1px solid ${t.cardBorder}`,
+                        textAlign: 'center',
+                        minWidth: 68,
+                      }}
+                    >
+                      <div style={{ fontSize: 11, opacity: 0.65, fontWeight: 700 }}>{f.day}</div>
+                      <div style={{ fontWeight: 800, fontSize: 14, color: t.accent }}>{f.temp}</div>
+                      <div style={{ fontSize: 10, opacity: 0.7 }}>{f.cond}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

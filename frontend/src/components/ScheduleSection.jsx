@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, CloudSun, QrCode, RefreshCw, Users, X } from 'lucide-react';
 import { usePublicCatalog } from '../context/PublicCatalogContext';
 import { EventCheckSymbol } from './EventCheckBrand';
+import { EventWeatherBadge } from './EventWeatherBadge';
 import { TicketReservationPanel } from './TicketReservationPanel';
 
 const ROW_IDENTITY_STYLES = {
@@ -452,24 +453,31 @@ export function ScheduleSection({ sectionRef, onOpenClub, onOpenLogin, onOpenPas
               </p>
 
               {activeEvent.outdoor && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 10px',
-                    borderRadius: 6,
-                    background: activeClub?.theme.badgeBg || 'rgba(48, 79, 254, 0.28)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                  }}
-                >
-                  <CloudSun size={14} color={activeClub?.theme.accent || '#9bb0ff'} />{' '}
-                  {activeEvent.weather
-                    ? `Open-Meteo Forecast: ${activeEvent.weather}`
-                    : 'Outdoor Campus Event'}
-                </div>
+                activeEvent.isLiveApi ? (
+                  <EventWeatherBadge
+                    eventId={activeEvent.id}
+                    isOutdoor={Boolean(activeEvent.outdoor)}
+                    accentColor={activeClub?.theme.accent || '#9bb0ff'}
+                    backgroundColor={activeClub?.theme.badgeBg || 'rgba(48, 79, 254, 0.28)'}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '5px 10px',
+                      borderRadius: 6,
+                      background: activeClub?.theme.badgeBg || 'rgba(48, 79, 254, 0.28)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    <CloudSun size={14} color={activeClub?.theme.accent || '#9bb0ff'} />{' '}
+                    Outdoor Campus Event · Live forecast available for published API events
+                  </div>
+                )
               )}
 
               {activeEvent.isLiveApi ? (

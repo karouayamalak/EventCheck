@@ -71,6 +71,7 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
   assert.equal(isProtectedView('notifications'), true);
   assert.equal(isProtectedView('clubs-manage'), true);
   assert.equal(isProtectedView('events-manage'), true);
+  assert.equal(isProtectedView('organizers-manage'), true);
   assert.equal(isProtectedView('club'), false);
   assert.deepEqual(parseHashRoute('#scanner'), {
     view: 'scanner',
@@ -117,6 +118,12 @@ test('buildLoginHash, route predicates, and resolvePostAuthHash behave consisten
     redirectTo: null,
   });
   assert.equal(sanitizeReturnHash('#events-manage'), '#events-manage');
+  assert.deepEqual(parseHashRoute('#organizers-manage'), {
+    view: 'organizers-manage',
+    clubSlug: null,
+    redirectTo: null,
+  });
+  assert.equal(sanitizeReturnHash('#organizers-manage'), '#organizers-manage');
   assert.deepEqual(
     parseHashRoute(
       '#form-responses?event=11111111-1111-1111-1111-111111111111&form=22222222-2222-2222-2222-222222222222'

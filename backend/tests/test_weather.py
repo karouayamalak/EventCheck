@@ -128,7 +128,8 @@ def _create_event(
     starts_delta: timedelta = timedelta(days=2),
     duration: timedelta = timedelta(hours=3),
 ) -> Event:
-    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    # Use a fixed daytime hour (10:00 UTC) so 3-hour test events never cross UTC midnight
+    now = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
     ev = Event(
         scope=EventScope.SCHOOL,
         club_id=None,
@@ -542,3 +543,55 @@ def test_weather_cache_invalidates_on_coordinate_and_date_changes(
         assert after_date.cached is False
         assert len(after_date.daily) == 2
         assert fake.calls == 3
+
+
+def test_weather_dst_transition_uses_iana_zoneinfo(
+    weather_env: tuple[sessionmaker[Session], TestClient, uuid.UUID],
+) -> None:
+    """America/New_York spring-forward DST (2027-03-14): pre-DST -05:00, post-DST -04:00."""
+    session_factory, _, admin_id = weather_env
+    # Event: 2027-03-13 22:00 EST (UTC-5) to 2027-03-15 00:30 EDT (UTC-4)
+    # In UTC: 2027-03-14T03:00Z to 2027-03-15T04:30Z (only 2 UTC dates, 3 local dates!)
+    base_now = datetime(2027, 3, 12, 12, 0, tzinfo=UTC)
+
+    with session_factory() as db:
+        ev = _create_event(
+            db,
+            admin_id,
+            latitude=Decimal("40.712776"),
+            longitude=Decimal("-74.005974"),
+        )
+        ev.starts_at = datetime(2027, 3, 14, 3, 0, tzinfo=UTC)
+        ev.ends_at = datetime(2027, 3, 15, 4, 30, tzinfo=UTC)
+        db.commit()
+
+        dst_payload = {
+            "timezone": "America/New_York",
+            "utc_offset_seconds": -14400,  # Post-DST offset would be wrong for Mar 13
+            "hourly": {
+                "time": ["2027-03-13T22:00", "2027-03-14T10:00", "2027-03-15T00:00"],
+                "temperature_2m": [5.0, 9.0, 6.0],
+                "weather_code": [0, 2, 1],
+                "wind_speed_10m": [10.0, 12.0, 9.0],
+                "precipitation_probability": [0, 10, 5],
+            },
+            "daily": {
+                "time": ["2027-03-13", "2027-03-14", "2027-03-15"],
+                "weather_code": [0, 2, 1],
+                "temperature_2m_max": [11.0, 12.0, 10.0],
+                "temperature_2m_min": [3.0, 4.0, 3.0],
+                "precipitation_probability_max": [0, 10, 5],
+                "wind_speed_10m_max": [14.0, 15.0, 12.0],
+            },
+        }
+        fake = FakeOpenMeteoClient(payload=dst_payload)
+        res = WeatherService(client=fake, cache_ttl_minutes=60).get_event_weather(
+            db, event_id=ev.id, current_user=None, now=base_now
+        )
+
+        assert [d.date for d in res.daily] == ["2027-03-13", "2027-03-14", "2027-03-15"]
+        assert res.hourly[0].time.utcoffset() == timedelta(hours=-5)  # EST
+        assert res.hourly[1].time.utcoffset() == timedelta(hours=-4)  # EDT
+        assert res.hourly[2].time.utcoffset() == timedelta(hours=-4)  # EDT
+        assert ev.weather_cache_json is not None
+        assert ev.weather_cache_json["timezone"] == "America/New_York"

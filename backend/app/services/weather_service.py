@@ -1,6 +1,7 @@
 import uuid
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from sqlalchemy import select
@@ -177,9 +178,16 @@ class OpenMeteoClient:
         return payload
 
 
-def _extract_venue_tz(payload: dict[str, Any] | None) -> timezone:
-    """Build fixed-offset tzinfo from Open-Meteo's utc_offset_seconds (default UTC)."""
+def _extract_venue_tz(payload: dict[str, Any] | None) -> tzinfo:
+    """Prefer IANA ZoneInfo from Open-Meteo's timezone name; fall back to fixed offset."""
     if isinstance(payload, dict):
+        raw_tz_name = payload.get("timezone")
+        if isinstance(raw_tz_name, str) and raw_tz_name.strip():
+            tz_name = raw_tz_name.strip()
+            try:
+                return ZoneInfo(tz_name)
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
         raw_offset = payload.get("utc_offset_seconds")
         if raw_offset is not None and not isinstance(raw_offset, bool):
             try:
@@ -204,7 +212,7 @@ def _coords_match(raw_cache: Any, coords: tuple[float, float]) -> bool:
 def _parse_hourly_points(
     raw_hourly: dict[str, Any],
     *,
-    venue_tz: timezone = UTC,
+    venue_tz: tzinfo = UTC,
 ) -> list[WeatherForecastPoint]:
     times = raw_hourly.get("time") or []
     temps = raw_hourly.get("temperature_2m") or []
@@ -631,7 +639,7 @@ class WeatherService:
         selected = _select_target_point(points, event_start)
         first_avail = next((d for d in daily_cards if d.available), None)
 
-        offset = venue_tz.utcoffset(None)
+        offset = venue_tz.utcoffset(event_start)
         offset_seconds = int(offset.total_seconds()) if offset is not None else 0
         event.weather_cache_json = {
             "source": "open-meteo",

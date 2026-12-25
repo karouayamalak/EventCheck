@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ldcSource = fs.readFileSync(path.join(__dirname, 'LdcClubPage.jsx'), 'utf8');
 const ldcCss = fs.readFileSync(path.join(__dirname, '../styles/ldc-club.css'), 'utf8');
 const minimalSource = fs.readFileSync(path.join(__dirname, 'MinimalClubPage.jsx'), 'utf8');
+const clubPageSource = fs.readFileSync(path.join(__dirname, 'ClubPage.jsx'), 'utf8');
 
 function extractPathD(source, constName) {
   const re = new RegExp(`const ${constName} =\\s*'([^']+)'`);
@@ -64,4 +65,32 @@ test('MinimalClubPage renders clean white centered club page with safe logo vali
   assert.ok(minimalSource.includes("backgroundColor: '#ffffff'"));
   assert.ok(minimalSource.includes('validateClubLogoUrl'));
   assert.ok(minimalSource.includes('referrerPolicy="no-referrer"'));
+});
+
+test('ClubPage always renders bespoke pages for ldc, origo/toucan, nexus, and rasa/flame even if absent from backend', () => {
+  const routerStart = clubPageSource.indexOf('const resolvedClub = getClubBySlug(clubSlug);');
+  const minimalGuard = clubPageSource.indexOf('return <MinimalClubPage');
+  assert.ok(routerStart >= 0 && minimalGuard > routerStart);
+
+  const bespokeBlock = clubPageSource.slice(routerStart, minimalGuard);
+  assert.equal(
+    bespokeBlock.includes('if (!resolvedClub.isUnknownClub)'),
+    false,
+    'Bespoke club pages must not be blocked when backend directory omits the club'
+  );
+  assert.ok(
+    bespokeBlock.includes('const bespokeClubProp = resolvedClub.isUnknownClub ? undefined : resolvedClub;'),
+    'Missing backend clubs must pass undefined so bespoke pages fall back to original CLUBS metadata'
+  );
+  assert.ok(bespokeBlock.includes("normalized === 'ldc'") && bespokeBlock.includes('<LdcClubPage'));
+  assert.ok(
+    bespokeBlock.includes("normalized === 'toucan' || normalized === 'origo'") &&
+      bespokeBlock.includes('<OrigoClubPage')
+  );
+  assert.ok(bespokeBlock.includes("normalized === 'nexus'") && bespokeBlock.includes('<NexusClubPage'));
+  assert.ok(
+    bespokeBlock.includes("normalized === 'flame' || normalized === 'rasa'") &&
+      bespokeBlock.includes('<RasaClubPage')
+  );
+  assert.ok(clubPageSource.slice(minimalGuard).includes('return <MinimalClubPage'));
 });

@@ -191,12 +191,26 @@ function deriveShortName(name = '', slug = '') {
   return (cleaned || 'CLUB').slice(0, 8);
 }
 
+const CLUB_SLUG_ALIASES = Object.freeze({
+  origo: 'toucan',
+  rasa: 'flame',
+});
+
+/**
+ * Resolve verified route/backend slug aliases to their canonical visual metadata slug.
+ */
+export function resolveCanonicalClubVisualSlug(slug) {
+  const normalized = String(slug || '').toLowerCase();
+  return CLUB_SLUG_ALIASES[normalized] || normalized;
+}
+
 /**
  * Merge a backend ClubResponse with local visual metadata (theme, assets, bespoke tagline) by slug.
  */
 export function mergeClubWithVisualMetadata(apiClub, clubEvents = [], staticCatalog = CLUBS) {
   const normalizedSlug = String(apiClub.slug || '').toLowerCase();
-  const visual = staticCatalog.find((c) => c.slug.toLowerCase() === normalizedSlug);
+  const visualSlug = resolveCanonicalClubVisualSlug(normalizedSlug);
+  const visual = staticCatalog.find((c) => c.slug.toLowerCase() === visualSlug);
 
   return {
     id: apiClub.id,

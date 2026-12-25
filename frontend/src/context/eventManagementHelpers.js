@@ -237,3 +237,17 @@ export function canPublishEvent(event) {
 export function canCancelEvent(event) {
   return Boolean(event) && (event.status === 'DRAFT' || event.status === 'PUBLISHED');
 }
+
+export function getPublishNoticeMessage(eventTitle, openRegistration = true) {
+  const title = String(eventTitle || 'Event').trim();
+  return openRegistration
+    ? `Event "${title}" published and open for registration.`
+    : `Event "${title}" published with registration closed.`;
+}
+
+export function getPublishConfirmText(eventTitle, openRegistration = true) {
+  const title = String(eventTitle || 'this event').trim();
+  return openRegistration
+    ? `Publish "${title}" and open registration immediately?`
+    : `Publish "${title}" with registration closed? You can open registration later by editing the event.`;
+}

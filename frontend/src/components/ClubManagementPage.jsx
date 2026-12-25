@@ -27,6 +27,7 @@ import {
   CLUB_STATUS_VALUES,
   canAccessClubManagement,
   canManageClubAdministration,
+  getLogoPreviewState,
   normalizeClubSlug,
   validateClubCreatePayload,
   validateClubUpdatePayload,
@@ -44,6 +45,73 @@ const STATUS_BADGE_STYLES = {
   PENDING: { bg: '#fff7d6', color: '#735100' },
   SUSPENDED: { bg: '#fdecea', color: '#9c231b' },
 };
+
+function ClubLogoPreview({ logoUrl, clubName = 'Club' }) {
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    setLoadFailed(false);
+  }, [logoUrl]);
+
+  const preview = getLogoPreviewState({ logoUrl, loadFailed });
+
+  if (preview.status === 'empty') {
+    return (
+      <div style={{ fontSize: 12, opacity: 0.72 }}>
+        {preview.message}
+      </div>
+    );
+  }
+
+  if (preview.status === 'invalid') {
+    return (
+      <div className="ec-banner ec-banner--error" role="alert" style={{ padding: '8px 10px', fontSize: 12 }}>
+        {preview.message}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: 10,
+        padding: 8,
+        borderRadius: 8,
+        border: '1px solid var(--c9)',
+        backgroundColor: '#ffffff',
+      }}
+      aria-label={`${clubName} logo preview`}
+    >
+      {preview.status === 'error' ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#735100' }} role="status">
+          <Building2 size={18} aria-hidden="true" />
+          <span>{preview.message}</span>
+        </div>
+      ) : (
+        <>
+          <img
+            src={preview.url}
+            alt={`${clubName} logo preview`}
+            referrerPolicy="no-referrer"
+            onError={() => setLoadFailed(true)}
+            style={{
+              width: 52,
+              height: 52,
+              objectFit: 'contain',
+              borderRadius: 8,
+              border: '1px solid rgba(16, 22, 79, 0.1)',
+              backgroundColor: '#f8f9ff',
+            }}
+          />
+          <span style={{ fontSize: 12, opacity: 0.78 }}>Preview loaded from URL</span>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
   const {
@@ -594,6 +662,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                     placeholder="https://..."
                     className="ec-input"
                   />
+                  <ClubLogoPreview logoUrl={createDraft.logoUrl} clubName={createDraft.name || 'New club'} />
                 </label>
 
                 <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700 }}>
@@ -836,6 +905,7 @@ export function ClubManagementPage({ onBackHome, onOpenClub, onNavigateHash }) {
                             onChange={(e) => setEditDraft((prev) => ({ ...prev, logoUrl: e.target.value }))}
                             className="ec-input"
                           />
+                          <ClubLogoPreview logoUrl={editDraft.logoUrl} clubName={editDraft.name || club.name} />
                         </label>
                       </div>
                       <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>

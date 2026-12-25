@@ -28,6 +28,8 @@ import {
   canAccessEventManagement,
   canCancelEvent,
   canPublishEvent,
+  getPublishConfirmText,
+  getPublishNoticeMessage,
   toDateTimeLocalValue,
   validateCategoryPayload,
   validateEventCreatePayload,
@@ -271,14 +273,16 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
 
   const handleConfirmLifecycle = async () => {
     if (!token || !confirmAction || busyKey) return;
-    const { type, event } = confirmAction;
+    const { type, event, openRegistration = true } = confirmAction;
     setError(null);
     setNotice(null);
     setBusyKey(`${type}-${event.id}`);
     try {
       if (type === 'publish') {
-        const pub = await publishEvent(token, event.id, { openRegistration: true });
-        setNotice(`Event "${pub.title}" published and open for registration.`);
+        const pub = await publishEvent(token, event.id, {
+          openRegistration: Boolean(openRegistration),
+        });
+        setNotice(getPublishNoticeMessage(pub.title, Boolean(openRegistration)));
       } else {
         const cancelled = await cancelEvent(token, event.id);
         setNotice(`Event "${cancelled.title}" cancelled and registration closed.`);
@@ -649,7 +653,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                           type="button"
                           disabled={!canPublishEvent(ev) || Boolean(busyKey)}
                           title={canPublishEvent(ev) ? 'Publish event' : 'Add at least one active category first'}
-                          onClick={() => setConfirmAction({ type: 'publish', event: ev })}
+                          onClick={() => setConfirmAction({ type: 'publish', event: ev, openRegistration: true })}
                           className="ec-btn-sm"
                           style={{ borderColor: '#135c31', color: '#135c31' }}
                         >
@@ -703,13 +707,49 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                       className="ec-banner ec-banner--warning"
                       role="alertdialog"
                       aria-label={getEventConfirmDialogLabel(pending.type, ev.title)}
-                      style={{ display: 'grid', gap: 8 }}
+                      style={{ display: 'grid', gap: 10 }}
                     >
                       <span>
                         {pending.type === 'publish'
-                          ? `Publish "${ev.title}" and open registration immediately?`
+                          ? getPublishConfirmText(ev.title, Boolean(pending.openRegistration))
                           : `Cancel "${ev.title}" and close registration? This cannot be undone.`}
                       </span>
+                      {pending.type === 'publish' && (
+                        <div
+                          role="radiogroup"
+                          aria-label="Registration status after publishing"
+                          style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}
+                        >
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name={`publish-reg-${ev.id}`}
+                              checked={Boolean(pending.openRegistration)}
+                              disabled={Boolean(busyKey)}
+                              onChange={() =>
+                                setConfirmAction((prev) =>
+                                  prev ? { ...prev, openRegistration: true } : prev
+                                )
+                              }
+                            />
+                            <span>Publish with registration OPEN</span>
+                          </label>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name={`publish-reg-${ev.id}`}
+                              checked={!pending.openRegistration}
+                              disabled={Boolean(busyKey)}
+                              onChange={() =>
+                                setConfirmAction((prev) =>
+                                  prev ? { ...prev, openRegistration: false } : prev
+                                )
+                              }
+                            />
+                            <span>Publish with registration CLOSED</span>
+                          </label>
+                        </div>
+                      )}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         <button
                           type="button"
@@ -724,7 +764,7 @@ export function EventManagementPage({ onBackHome, onNavigateHash }) {
                         >
                           {getEventLifecycleBusyLabel(busyKey, pending.type, ev.id)}
                         </button>
-                        <button type="button" onClick={() => setConfirmAction(null)} className="ec-btn-sm">Keep As Is</button>
+                        <button type="button" disabled={Boolean(busyKey)} onClick={() => setConfirmAction(null)} className="ec-btn-sm">Keep As Is</button>
                       </div>
                     </div>
                   )}
